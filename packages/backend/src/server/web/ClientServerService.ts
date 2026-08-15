@@ -383,6 +383,23 @@ export class ClientServerService {
 		// Manifest
 		fastify.get('/manifest.json', async (request, reply) => await this.manifestHandler(reply));
 
+		// Android App Links verification for the CaptRAW client
+		// (com.captraw.captraw_android). SHA-256 fingerprint of the app signing key.
+		fastify.get('/.well-known/assetlinks.json', async (request, reply) => {
+			reply.header('Cache-Control', 'public, max-age=3600');
+			reply.type('application/json');
+			return reply.send(JSON.stringify([{
+				relation: ['delegate_permission/common.handle_all_urls'],
+				target: {
+					namespace: 'android_app',
+					package_name: 'com.captraw.captraw_android',
+					sha256_cert_fingerprints: [
+						'36:18:D9:C0:FB:A8:3A:C8:52:ED:90:D0:46:BA:24:A3:C3:47:1F:98:7A:23:D6:8A:39:CD:81:42:E3:92:CA:A9',
+					],
+				},
+			}]));
+		});
+
 		// Embed Javascript
 		fastify.get('/embed.js', async (request, reply) => {
 			return await reply.sendFile('/embed.js', this.staticAssets, {

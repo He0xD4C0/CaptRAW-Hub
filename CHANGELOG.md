@@ -21,6 +21,7 @@
 - Feat: 設定画面のセキュリティページに電話番号バインド UI を追加
 
 ### Server
+- Enhance: /.well-known/assetlinks.json を追加（CaptRAW 安卓クライアントの App Links 検証用）
 - Feat: OIDC 完全実装 — Authorization Code Flow, ID Token (RS256), UserInfo エンドポイント
 - Feat: JWKS エンドポイント（マルチキー対応）、OIDC Discovery
 - Feat: OIDC 有効/無効トグル（enableOidc メタ設定）
