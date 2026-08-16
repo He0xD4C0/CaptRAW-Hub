@@ -70,7 +70,7 @@ export class QqSigninApiService {
 	 */
 	@bindThis
 	public async auth(
-		request: FastifyRequest<{ Querystring: { redirect?: string } }>,
+		request: FastifyRequest<{ Querystring: { redirect?: string; client?: string } }>,
 		reply: FastifyReply,
 	) {
 		// Check if QQ login is configured
@@ -94,6 +94,13 @@ export class QqSigninApiService {
 
 		const redirectUri = `${this.config.url}/api/qq/callback`;
 		const { url, state } = this.qqOAuthService.getAuthorizationUrl(redirectUri);
+
+		// Native app clients request ?client=app; the flag rides a short-lived
+		// cookie so the callback can redirect the token back to the app via a
+		// verified App Links deep link (https://host/qq-callback?token=...).
+		if (request.query.client === 'app') {
+			reply.header('Set-Cookie', 'qq_client_flag=app; Path=/; Max-Age=120; SameSite=Lax');
+		}
 
 		this.logger.info(`Redirecting to QQ authorization page, state: ${state}`);
 		reply.code(302).redirect(url);
@@ -139,6 +146,8 @@ export class QqSigninApiService {
 
 		// GET: OAuth redirect callback from Tencent
 		const { code, state } = request.query;
+		// Native-app flow flag (no @fastify/cookie: parse the raw header).
+		const appClient = /(?:^|;\s*)qq_client_flag=app(?:\s*;|$)/.test(request.headers.cookie ?? '');
 
 		// Validate state parameter (HMAC-signed, no server-side cache needed)
 		if (!state) {
@@ -180,7 +189,7 @@ export class QqSigninApiService {
 
 				reply.header('Set-Cookie', `qq_temp_token=${signinResult.i!}; Path=/; Max-Age=120; SameSite=Lax`);
 				return reply.type('text/html; charset=utf-8').send(
-					this.htmlPostToken(user.id, signinResult.i!)
+					this.htmlPostToken(user.id, signinResult.i!, appClient)
 				);
 			}
 
@@ -290,7 +299,7 @@ export class QqSigninApiService {
 			reply.header('Set-Cookie', `qq_temp_token=${signinResult.i!}; Path=/; Max-Age=120; SameSite=Lax`);
 			reply.header('Set-Cookie', `qq_temp_id=${user.id}; Path=/; Max-Age=120; SameSite=Lax`);
 			return reply.type('text/html; charset=utf-8').send(
-				this.htmlPostToken(user.id, signinResult.i!)
+				this.htmlPostToken(user.id, signinResult.i!, appClient)
 			);
 		} catch (err) {
 			this.logger.error('QQ registration failed', { error: err });
@@ -367,7 +376,7 @@ export class QqSigninApiService {
 			reply.header('Set-Cookie', `qq_temp_token=${signinResult.i!}; Path=/; Max-Age=120; SameSite=Lax`);
 			reply.header('Set-Cookie', `qq_temp_id=${user.id}; Path=/; Max-Age=120; SameSite=Lax`);
 			return reply.type('text/html; charset=utf-8').send(
-				this.htmlPostToken(user.id, signinResult.i!)
+				this.htmlPostToken(user.id, signinResult.i!, appClient)
 			);
 		} catch (err) {
 			this.logger.error('QQ binding failed', { error: err });
@@ -378,10 +387,15 @@ export class QqSigninApiService {
 	}
 
 	/**
-	 * Generate HTML that posts the token to the parent window via postMessage
+	 * Generate HTML that posts the token to the parent window via postMessage,
+	 * or (native app flow) deep-links back to the app through a verified App
+	 * Links URL carrying the token.
 	 */
-	private htmlPostToken(userId: string, token: string): string {
+	private htmlPostToken(userId: string, token: string, appClient = false): string {
 		const origin = this.config.url;
+		const fallbackTarget = appClient
+			? `${origin}/qq-callback?token=${encodeURIComponent(token)}&id=${encodeURIComponent(userId)}`
+			: `${origin}/`;
 		return `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><title>QQ Login - Success</title></head>
@@ -393,9 +407,9 @@ export class QqSigninApiService {
 			window.opener.postMessage({ type: 'qq-login', id: ${JSON.stringify(userId)}, token: ${JSON.stringify(token)} }, ${JSON.stringify(origin)});
 			setTimeout(function() { window.close(); }, 500);
 		} else {
-			// Mobile / PWA — cookie was set via Set-Cookie header.
-			// Redirect to homepage; cookie will be consumed there.
-			location.replace(${JSON.stringify(origin)} + '/');
+			// Mobile browser / native app: redirect (native apps catch the
+			// qq-callback deep link via verified App Links).
+			location.replace(${JSON.stringify(fallbackTarget)});
 		}
 	</script>
 </body>
