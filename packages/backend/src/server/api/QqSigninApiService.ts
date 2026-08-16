@@ -389,16 +389,17 @@ export class QqSigninApiService {
 	}
 
 	/**
-	 * Final redirect after a successful QQ login.
-	 * - App flow: straight to the App Links deep link carrying the token
-	 *   (no intermediate "success" page).
+	 * Final redirect after a successful QQ login, split by client:
+	 * - App flow: a custom-scheme deep link (`captraw://qq-callback?...`)
+	 *   the app declares itself, so sideloaded installs work without any
+	 *   App Links verification (no manual "open by default" step).
 	 * - Web flow: straight to the main site; the webui picks the token up
 	 *   from the qq_temp_token / qq_temp_id cookies (utility/qq-login.ts).
 	 */
 	private finishQqLogin(reply: FastifyReply, userId: string, token: string, appClient: boolean): void {
 		const origin = this.config.url;
 		if (appClient) {
-			reply.code(302).redirect(`${origin}/qq-callback?token=${encodeURIComponent(token)}&id=${encodeURIComponent(userId)}`);
+			reply.code(302).redirect(`captraw://qq-callback?token=${encodeURIComponent(token)}&id=${encodeURIComponent(userId)}`);
 		} else {
 			reply.code(302).redirect(`${origin}/`);
 		}
