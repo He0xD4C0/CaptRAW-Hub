@@ -3514,6 +3514,19 @@ _qqSettings:
   setupGuideCopy: "将 App ID 和 App Key 复制到上方字段"
   setupGuidePaste: "将上方的 OAuth 回调 URI 粘贴到 QQ互联 的回调 URL 设置中"
 
+_qqSignin:
+  title: "QQ 登录"
+  qqIdentity: "QQ 账号"
+  notBound: "该 QQ 账号尚未绑定 Misskey 账号。请选择注册新账号或绑定已有账号。"
+  registerNew: "注册新账号"
+  registerSubmit: "创建账号并登录"
+  bindExisting: "绑定已有账号"
+  bindSubmit: "绑定并登录"
+  useQQProfile: "使用 QQ 昵称和头像作为我的资料"
+  invalidSession: "QQ 登录会话已失效，请重新发起 QQ 登录。"
+  backToHome: "返回首页"
+  errorTitle: "QQ 登录失败"
+
 _phoneSettings:
   phoneBindingConfiguration: "手机绑定配置"
   enablePhoneBinding: "允许绑定手机"

@@ -59,21 +59,32 @@ export function openQqLogin(): Promise<QqLoginResult | null> {
 		// PWA fallback: when the popup closes (Chrome Custom Tab dismissed),
 		// check for qq_temp_token / qq_temp_id cookies set by the backend.
 		const consumeCookie = (): QqLoginResult | null => {
-			const tokenMatch = document.cookie.match(/(?:^|;\s*)qq_temp_token=([^;]*)/);
-			const idMatch = document.cookie.match(/(?:^|;\s*)qq_temp_id=([^;]*)/);
+			const tokenMatch = window.document.cookie.match(/(?:^|;\s*)qq_temp_token=([^;]*)/);
+			const idMatch = window.document.cookie.match(/(?:^|;\s*)qq_temp_id=([^;]*)/);
 			if (!tokenMatch) return null;
 			const token = decodeURIComponent(tokenMatch[1]);
 			const id = idMatch ? decodeURIComponent(idMatch[1]) : '';
-			document.cookie = 'qq_temp_token=; Path=/; Max-Age=0; SameSite=Lax';
-			document.cookie = 'qq_temp_id=; Path=/; Max-Age=0; SameSite=Lax';
+			window.document.cookie = 'qq_temp_token=; Path=/; Max-Age=0; SameSite=Lax';
+			window.document.cookie = 'qq_temp_id=; Path=/; Max-Age=0; SameSite=Lax';
 			return { id, token };
 		};
 
 		window.addEventListener('message', onMessage);
 		closeWatcher = window.setInterval(() => {
-			if (!popup.closed) return;
-			const cookieResult = consumeCookie();
-			finish(cookieResult);
+			// The backend now redirects straight to the main site (no standalone
+		// success page), so poll the qq_temp_token cookie while the popup is
+		// still open and finish as soon as it lands.
+			if (!popup.closed) {
+				const cookieResult = consumeCookie();
+				if (cookieResult != null) {
+					popup.close();
+					finish(cookieResult);
+					return;
+				}
+				return;
+			}
+			const closedResult = consumeCookie();
+			finish(closedResult);
 		}, 500);
 	});
 

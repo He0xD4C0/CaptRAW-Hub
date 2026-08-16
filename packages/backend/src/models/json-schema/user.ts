@@ -449,6 +449,10 @@ export const packedUserDetailedNotMeOnlySchema = {
 export const packedMeDetailedOnlySchema = {
 	type: 'object',
 	properties: {
+		qq: {
+			type: 'string',
+			nullable: true, optional: false,
+		},
 		avatarId: {
 			type: 'string',
 			nullable: true, optional: false,

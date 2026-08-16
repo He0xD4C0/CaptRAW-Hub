@@ -13,6 +13,8 @@
 - Feat: 電話番号バインド機能（enablePhoneBinding メタ設定）
 
 ### Client
+- Feat: QQ ログインフローを webui デザインの専用ページ(/qq-signin)に刷新（登録/バインドフォーム、モバイル対応、エラー表示）
+- Fix: QQ ログインのポップアップ完了を cookie ポーリング化（成功ページ廃止に追従）
 - Feat: OIDC 設定管理画面（/admin/oidc-settings）
 - Feat: OAuth アプリケーション管理画面（/admin/oauth-apps）
 - Feat: SMS 設定管理画面（/admin/sms-settings）
@@ -21,6 +23,10 @@
 - Feat: 設定画面のセキュリティページに電話番号バインド UI を追加
 
 ### Server
+- Fix: QQ ログインの POST 登録/バインド処理で appClient 未定義エラーが発生する問題を修正（cookie 判定を共通化）
+- Enhance: QQ ログインの独立した成功ページを廃止し、アプリは /qq-callback 深链へ、web はトップページへ直接リダイレクト
+- Enhance: QQ 未バインド時の登録/バインドをワンタイムチケット方式に変更（OpenID の偽造を防止、/qq-signin ページへ誘導）
+- Enhance: MeDetailed にマスク済み QQ バインド情報（qq フィールド）を追加（本人ビューのみ）
 - Feat: QQ ログインにネイティブアプリフローを追加（client=app フラグ + App Links 経由のトークンリダイレクト）
 - Enhance: /.well-known/assetlinks.json を追加（CaptRAW 安卓クライアントの App Links 検証用）
 - Feat: OIDC 完全実装 — Authorization Code Flow, ID Token (RS256), UserInfo エンドポイント

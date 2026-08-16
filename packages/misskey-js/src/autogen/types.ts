@@ -4226,6 +4226,7 @@ export type components = {
             withReplies?: boolean;
         };
         MeDetailedOnly: {
+            qq: string | null;
             /** Format: id */
             avatarId: string | null;
             /** Format: id */

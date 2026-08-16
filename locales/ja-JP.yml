@@ -3626,6 +3626,19 @@ _qqSettings:
   setupGuideCopy: "App ID と App Key を上のフィールドにコピー"
   setupGuidePaste: "上記の OAuth コールバック URI を QQ互联 のコールバック URL 設定に貼り付け"
 
+_qqSignin:
+  title: "QQログイン"
+  qqIdentity: "QQアカウント"
+  notBound: "このQQアカウントはまだMisskeyアカウントに紐付けられていません。新規登録か既存アカウントへの紐付けを選んでください。"
+  registerNew: "新しいアカウントを登録"
+  registerSubmit: "アカウントを作成してログイン"
+  bindExisting: "既存のアカウントに紐付け"
+  bindSubmit: "紐付けてログイン"
+  useQQProfile: "QQのニックネームとアイコンをプロフィールに使う"
+  invalidSession: "QQログインセッションの有効期限が切れました。もう一度QQログインをやり直してください。"
+  backToHome: "ホームに戻る"
+  errorTitle: "QQログインに失敗"
+
 _phoneSettings:
   phoneBindingConfiguration: "電話番号登録の設定"
   enablePhoneBinding: "電話番号の登録を許可"

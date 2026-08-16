@@ -13538,6 +13538,52 @@ export interface Locale extends ILocale {
          */
         "setupGuidePaste": string;
     };
+    "_qqSignin": {
+        /**
+         * QQログイン
+         */
+        "title": string;
+        /**
+         * QQアカウント
+         */
+        "qqIdentity": string;
+        /**
+         * このQQアカウントはまだMisskeyアカウントに紐付けられていません。新規登録か既存アカウントへの紐付けを選んでください。
+         */
+        "notBound": string;
+        /**
+         * 新しいアカウントを登録
+         */
+        "registerNew": string;
+        /**
+         * アカウントを作成してログイン
+         */
+        "registerSubmit": string;
+        /**
+         * 既存のアカウントに紐付け
+         */
+        "bindExisting": string;
+        /**
+         * 紐付けてログイン
+         */
+        "bindSubmit": string;
+        /**
+         * QQのニックネームとアイコンをプロフィールに使う
+         */
+        "useQQProfile": string;
+        /**
+         * QQログインセッションの有効期限が切れました。もう一度QQログインをやり直してください。
+         */
+        "invalidSession": string;
+        /**
+         * ホームに戻る
+         */
+        "backToHome": string;
+        /**
+         * QQログインに失敗
+         */
+        "errorTitle": string;
+    };
     "_phoneSettings": {
         /**
          * 電話番号登録の設定
