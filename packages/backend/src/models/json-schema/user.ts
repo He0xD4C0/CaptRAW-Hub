@@ -453,6 +453,10 @@ export const packedMeDetailedOnlySchema = {
 			type: 'string',
 			nullable: true, optional: false,
 		},
+		qqSso: {
+			type: 'string',
+			nullable: true, optional: false,
+		},
 		avatarId: {
 			type: 'string',
 			nullable: true, optional: false,

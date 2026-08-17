@@ -585,8 +585,9 @@ export class UserEntityService implements OnModuleInit {
 			...(isDetailed && isMe ? {
 				avatarId: user.avatarId,
 				bannerId: user.bannerId,
-				// Masked QQ OpenID for the account management UI (self view only).
+				// Masked per-app QQ OpenIDs for the account management UI (self only).
 				qq: profile?.qqOpenId ? `${profile.qqOpenId.slice(0, 4)}…${profile.qqOpenId.slice(-4)}` : null,
+				qqSso: profile?.qqSsoOpenId ? `${profile.qqSsoOpenId.slice(0, 4)}…${profile.qqSsoOpenId.slice(-4)}` : null,
 				followedMessage: profile!.followedMessage,
 				isModerator: isModerator,
 				isAdmin: isAdmin,

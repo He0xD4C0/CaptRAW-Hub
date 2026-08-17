@@ -86,6 +86,22 @@ export const packedMetaLiteSchema = {
 			type: 'boolean',
 			optional: false, nullable: false,
 		},
+		enableQqSso: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
+		qqAllowSignup: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
+		qqAllowBind: {
+			type: 'boolean',
+			optional: false, nullable: false,
+		},
+		qqSsoAppId: {
+			type: 'string',
+			optional: false, nullable: true,
+		},
 		enablePhoneBinding: {
 			type: 'boolean',
 			optional: false, nullable: false,

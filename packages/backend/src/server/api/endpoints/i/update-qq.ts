@@ -6,7 +6,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { UserProfilesRepository } from '@/models/_.js';
-import type { MiLocalUser } from '@/models/User.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
@@ -53,15 +52,16 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private userEntityService: UserEntityService,
 		private globalEventService: GlobalEventService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (_ps, me) => {
 			const profile = await this.userProfilesRepository.findOneByOrFail({ userId: me.id });
 
-			if (!profile.qqOpenId) {
+			if (!profile.qqOpenId && !profile.qqSsoOpenId) {
 				throw new ApiError(meta.errors.noQqBinding);
 			}
 
 			await this.userProfilesRepository.update({ userId: me.id }, {
 				qqOpenId: null,
+				qqSsoOpenId: null,
 			});
 
 			// Publish meUpdated event so the client refreshes user state

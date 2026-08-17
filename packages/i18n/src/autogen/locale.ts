@@ -13537,6 +13537,62 @@ export interface Locale extends ILocale {
          * 上記の OAuth コールバック URI を QQ互联 のコールバック URL 設定に貼り付け
          */
         "setupGuidePaste": string;
+        /**
+         * ネイティブ SSO（Android アプリ）
+         */
+        "nativeSsoLabel": string;
+        /**
+         * ネイティブ SSO ログインを有効にする
+         */
+        "enableQqSso": string;
+        /**
+         * Android アプリが OpenSDK で直接 QQ アプリを起動して認証できるようにする（ブラウザ不要）
+         */
+        "enableQqSsoDescription": string;
+        /**
+         * モバイルアプリ App ID
+         */
+        "ssoAppId": string;
+        /**
+         * connect.qq.com の「モバイルアプリ」タイプの独立 App ID（ウェブアプリとは別）
+         */
+        "ssoAppIdDescription": string;
+        /**
+         * モバイルアプリ App Key
+         */
+        "ssoAppKey": string;
+        /**
+         * QQ で新規登録を許可
+         */
+        "qqAllowSignup": string;
+        /**
+         * 未バインドの QQ アカウントで新規登録できる
+         */
+        "qqAllowSignupDescription": string;
+        /**
+         * QQ を既存アカウントにバインド許可
+         */
+        "qqAllowBind": string;
+        /**
+         * 未バインドの QQ アカウントを既存アカウントにバインドできる
+         */
+        "qqAllowBindDescription": string;
+        /**
+         * Android パッケージ名
+         */
+        "androidPackage": string;
+        /**
+         * Release 署名 MD5
+         */
+        "releaseMd5": string;
+        /**
+         * Tencent QQ OpenSDK 公式ダウンロードを開く
+         */
+        "sdkDownload": string;
+        /**
+         * ネイティブ SSO を有効にする前に、モバイルアプリの App ID と App Key を入力してください。
+         */
+        "ssoCredentialsRequired": string;
     };
     "_qqSignin": {
         /**

@@ -244,10 +244,18 @@ export class QqOAuthService {
 	 */
 	@bindThis
 	public async getUserInfo(accessToken: string, openId: string): Promise<QqUserInfo> {
-		const clientId = this.meta.qqClientId!;
+		return this.getUserInfoForAppId(accessToken, openId, this.meta.qqClientId!);
+	}
+
+	/**
+	 * Like getUserInfo but with an explicit oauth_consumer_key (used by the
+	 * native SSO flow, whose access token belongs to the mobile app id).
+	 */
+	@bindThis
+	public async getUserInfoForAppId(accessToken: string, openId: string, appId: string): Promise<QqUserInfo> {
 		const params = new URLSearchParams({
 			access_token: accessToken,
-			oauth_consumer_key: clientId,
+			oauth_consumer_key: appId,
 			openid: openId,
 		});
 

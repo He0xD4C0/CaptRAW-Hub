@@ -245,6 +245,32 @@ export class MiMeta {
 	})
 	public qqClientSecret: string | null;
 
+	// Native-app QQ SSO uses a separate mobile-app credential pair.
+	@Column('boolean', {
+		default: false,
+	})
+	public enableQqSso: boolean;
+
+	@Column('varchar', {
+		length: 256, nullable: true,
+	})
+	public qqSsoAppId: string | null;
+
+	@Column('varchar', {
+		length: 256, nullable: true,
+	})
+	public qqSsoAppKey: string | null;
+
+	@Column('boolean', {
+		default: true,
+	})
+	public qqAllowSignup: boolean;
+
+	@Column('boolean', {
+		default: true,
+	})
+	public qqAllowBind: boolean;
+
 	@Column('boolean', {
 		default: false,
 	})

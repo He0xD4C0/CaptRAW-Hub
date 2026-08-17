@@ -4227,6 +4227,7 @@ export type components = {
         };
         MeDetailedOnly: {
             qq: string | null;
+            qqSso: string | null;
             /** Format: id */
             avatarId: string | null;
             /** Format: id */
@@ -5584,6 +5585,10 @@ export type components = {
             disableRegistration: boolean;
             emailRequiredForSignup: boolean;
             enableQqLogin: boolean;
+            enableQqSso: boolean;
+            qqAllowSignup: boolean;
+            qqAllowBind: boolean;
+            qqSsoAppId: string | null;
             enablePhoneBinding: boolean;
             qqClientId: string | null;
             enableHcaptcha: boolean;
@@ -9679,6 +9684,11 @@ export interface operations {
                         enableQqLogin: boolean;
                         qqClientId: string | null;
                         qqClientSecret: string | null;
+                        enableQqSso: boolean;
+                        qqSsoAppId: string | null;
+                        qqSsoAppKey: string | null;
+                        qqAllowSignup: boolean;
+                        qqAllowBind: boolean;
                     };
                 };
             };
@@ -13493,6 +13503,11 @@ export interface operations {
                     enableQqLogin?: boolean;
                     qqClientId?: string | null;
                     qqClientSecret?: string | null;
+                    enableQqSso?: boolean;
+                    qqSsoAppId?: string | null;
+                    qqSsoAppKey?: string | null;
+                    qqAllowSignup?: boolean;
+                    qqAllowBind?: boolean;
                 };
             };
         };

@@ -644,6 +644,26 @@ export const meta = {
 				type: 'string',
 				optional: false, nullable: true,
 			},
+			enableQqSso: {
+				type: 'boolean',
+				optional: false, nullable: false,
+			},
+			qqSsoAppId: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
+			qqSsoAppKey: {
+				type: 'string',
+				optional: false, nullable: true,
+			},
+			qqAllowSignup: {
+				type: 'boolean',
+				optional: false, nullable: false,
+			},
+			qqAllowBind: {
+				type: 'boolean',
+				optional: false, nullable: false,
+			},
 		},
 	},
 } as const;
@@ -812,6 +832,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				enableQqLogin: instance.enableQqLogin,
 				qqClientId: instance.qqClientId,
 				qqClientSecret: instance.qqClientSecret ? '••••••••' : null,
+				enableQqSso: instance.enableQqSso,
+				qqSsoAppId: instance.qqSsoAppId,
+				qqSsoAppKey: instance.qqSsoAppKey ? '••••••••' : null,
+				qqAllowSignup: instance.qqAllowSignup,
+				qqAllowBind: instance.qqAllowBind,
 			};
 		});
 	}

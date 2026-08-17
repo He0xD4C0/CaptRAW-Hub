@@ -116,8 +116,15 @@ export class MiUserProfile {
 		length: 128, nullable: true,
 		comment: 'QQ互联 OpenID for social login binding.',
 	})
-	@Index({ unique: true, where: '"qqOpenId" IS NOT NULL' })
+	@Index('IDX_user_profile_qqOpenId', { unique: true, where: '"qqOpenId" IS NOT NULL' })
 	public qqOpenId: string | null;
+
+	@Column('varchar', {
+		length: 128, nullable: true,
+		comment: 'QQ OpenSDK mobile-app OpenID for native SSO binding.',
+	})
+	@Index('IDX_user_profile_qqSsoOpenId', { unique: true, where: '"qqSsoOpenId" IS NOT NULL' })
+	public qqSsoOpenId: string | null;
 
 	@Column('boolean', {
 		default: true,

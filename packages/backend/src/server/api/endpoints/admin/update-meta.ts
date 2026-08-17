@@ -230,6 +230,11 @@ export const paramDef = {
 		enableQqLogin: { type: 'boolean' },
 		qqClientId: { type: 'string', nullable: true },
 		qqClientSecret: { type: 'string', nullable: true },
+		enableQqSso: { type: 'boolean' },
+		qqSsoAppId: { type: 'string', nullable: true },
+		qqSsoAppKey: { type: 'string', nullable: true },
+		qqAllowSignup: { type: 'boolean' },
+		qqAllowBind: { type: 'boolean' },
 	},
 	required: [],
 } as const;
@@ -820,6 +825,26 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			if (ps.qqClientSecret !== undefined && ps.qqClientSecret !== '••••••••') {
 				set.qqClientSecret = ps.qqClientSecret;
+			}
+
+			if (ps.enableQqSso !== undefined) {
+				set.enableQqSso = ps.enableQqSso;
+			}
+
+			if (ps.qqSsoAppId !== undefined) {
+				set.qqSsoAppId = ps.qqSsoAppId;
+			}
+
+			if (ps.qqSsoAppKey !== undefined && ps.qqSsoAppKey !== '••••••••') {
+				set.qqSsoAppKey = ps.qqSsoAppKey;
+			}
+
+			if (ps.qqAllowSignup !== undefined) {
+				set.qqAllowSignup = ps.qqAllowSignup;
+			}
+
+			if (ps.qqAllowBind !== undefined) {
+				set.qqAllowBind = ps.qqAllowBind;
 			}
 
 			const before = await this.metaService.fetch(true);

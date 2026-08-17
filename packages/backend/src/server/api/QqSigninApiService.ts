@@ -389,6 +389,145 @@ export class QqSigninApiService {
 	}
 
 	/**
+	 * POST /api/qq/sso — native-app SSO: the app already holds a QQ access
+	 * token + OpenID from the mobile SDK; exchange them for a Misskey account.
+	 */
+	@bindThis
+	public async sso(
+		request: FastifyRequest<{ Body: {
+			openId?: string;
+			accessToken?: string;
+			action?: string;
+			username?: string;
+			password?: string;
+			useQQProfile?: boolean;
+		} }>,
+		reply: FastifyReply,
+	) {
+		const body = request.body;
+		const openId = body.openId;
+		const accessToken = body.accessToken;
+
+		if (!openId || !accessToken) {
+			return this.ssoError(reply, 400, 'MISSING_CREDENTIALS', 'Missing OpenID or access token');
+		}
+		if (!this.meta.enableQqLogin) {
+			return this.ssoError(reply, 503, 'QQ_LOGIN_DISABLED', 'QQ login is not available');
+		}
+		if (!this.meta.enableQqSso || !this.meta.qqSsoAppId || !this.meta.qqSsoAppKey) {
+			return this.ssoError(reply, 403, 'QQ_SSO_NOT_CONFIGURED', 'QQ native SSO is not configured');
+		}
+		if (this.config.enableIpRateLimit) {
+			const rateLimit = await this.rateLimiterService.limit(
+				{ key: 'qq-sso', duration: 60 * 60 * 1000, max: 30, minInterval: 500 },
+				getIpHash(request.ip),
+			);
+			if (rateLimit != null) {
+				return this.ssoError(reply, 429, 'RATE_LIMIT_EXCEEDED', 'Too many QQ SSO requests');
+			}
+		}
+
+		try {
+			// The access token belongs to the mobile app id; validate it resolves
+			// to the same OpenID the client presented.
+			const tokenOpenId = await this.qqOAuthService.getOpenId(accessToken);
+			if (tokenOpenId !== openId) {
+				return this.ssoError(reply, 403, 'QQ_CREDENTIALS_INVALID', 'Invalid QQ credentials');
+			}
+
+			const existingProfile = await this.userProfilesRepository.findOneBy({ qqSsoOpenId: openId });
+			if (existingProfile) {
+				const user = await this.usersRepository.findOneBy({ id: existingProfile.userId }) as MiLocalUser;
+				if (!user || user.isSuspended) {
+					return this.ssoError(reply, 403, 'ACCOUNT_UNAVAILABLE', 'Account is suspended or not found');
+				}
+				const signinResult = await this.signinService.signin(request, reply, user);
+				const packed = await this.userEntityService.pack(user, user, { schema: 'MeDetailed' });
+				return { status: 'ok', token: signinResult.i, user: packed };
+			}
+
+			const qqUserInfo = await this.qqOAuthService.getUserInfoForAppId(accessToken, openId, this.meta.qqSsoAppId);
+			const action = body.action;
+
+			if (action === 'register') {
+				if (!this.meta.qqAllowSignup) {
+					return this.ssoError(reply, 403, 'QQ_SIGNUP_DISABLED', 'QQ signup is disabled');
+				}
+				if (this.meta.phoneRequiredForSignup) {
+					return this.ssoError(reply, 403, 'QQ_PHONE_REQUIRED', 'QQ registration requires phone verification');
+				}
+				const username = body.username;
+				if (!username || !username.match(/^[a-zA-Z0-9_]{1,20}$/)) {
+					return this.ssoError(reply, 400, 'INVALID_USERNAME', 'Invalid username');
+				}
+				const existingUser = await this.usersRepository.findOneBy({ usernameLower: username.toLowerCase(), host: IsNull() });
+				if (existingUser) {
+					return this.ssoError(reply, 409, 'USERNAME_TAKEN', 'Username is already taken');
+				}
+				const { account } = await this.signupService.signup({ username, passwordHash: null });
+				await this.userProfilesRepository.update({ userId: account.id }, { qqSsoOpenId: openId });
+				if (body.useQQProfile === true && qqUserInfo.nickname) {
+					const userUpdates: Record<string, unknown> = { name: qqUserInfo.nickname.slice(0, 50) };
+					if (qqUserInfo.figureurl_2) {
+						try {
+							const avatarFile = await this.driveService.uploadFromUrl({ url: qqUserInfo.figureurl_2, user: account as MiLocalUser });
+							userUpdates.avatarId = avatarFile.id;
+							userUpdates.avatarUrl = this.driveFileEntityService.getPublicUrl(avatarFile, 'avatar');
+							userUpdates.avatarBlurhash = avatarFile.blurhash;
+						} catch (err) {
+							this.logger.warn(`QQ avatar download failed for user ${account.id}: ${err}`);
+						}
+					}
+					await this.usersRepository.update({ id: account.id }, userUpdates);
+				}
+				const user = account as MiLocalUser;
+				const signinResult = await this.signinService.signin(request, reply, user);
+				const packed = await this.userEntityService.pack(user, user, { schema: 'MeDetailed' });
+				return { status: 'ok', token: signinResult.i, user: packed };
+			}
+
+			if (action === 'bind') {
+				if (!this.meta.qqAllowBind) {
+					return this.ssoError(reply, 403, 'QQ_BIND_DISABLED', 'QQ binding is disabled');
+				}
+				const username = body.username;
+				const password = body.password;
+				if (!username || !password) {
+					return this.ssoError(reply, 400, 'MISSING_CREDENTIALS', 'Username and password required');
+				}
+				const user = await this.usersRepository.findOneBy({ usernameLower: username.toLowerCase(), host: IsNull() }) as MiLocalUser | null;
+				if (!user || user.isSuspended) {
+					return this.ssoError(reply, 403, 'ACCOUNT_UNAVAILABLE', 'Invalid username or account suspended');
+				}
+				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
+				if (!profile.password) {
+					return this.ssoError(reply, 400, 'PASSWORD_LOGIN_UNAVAILABLE', 'This account does not use password login');
+				}
+				if (!await bcrypt.compare(password, profile.password)) {
+					return this.ssoError(reply, 403, 'INCORRECT_PASSWORD', 'Incorrect password');
+				}
+				if (await this.userProfilesRepository.findOneBy({ qqSsoOpenId: openId })) {
+					return this.ssoError(reply, 409, 'QQ_SSO_ALREADY_BOUND', 'This QQ account is already bound to another user');
+				}
+				await this.userProfilesRepository.update({ userId: user.id }, { qqSsoOpenId: openId });
+				const signinResult = await this.signinService.signin(request, reply, user);
+				const packed = await this.userEntityService.pack(user, user, { schema: 'MeDetailed' });
+				return { status: 'ok', token: signinResult.i, user: packed };
+			}
+
+			// Unbound and no action: tell the app which actions are allowed.
+			return { status: 'unbound', nickname: qqUserInfo.nickname, avatar: qqUserInfo.figureurl_2 ?? '', allowSignup: this.meta.qqAllowSignup, allowBind: this.meta.qqAllowBind };
+		} catch (err) {
+			this.logger.error('QQ SSO upstream error', { error: err instanceof Error ? err.name : 'UnknownError' });
+			return this.ssoError(reply, 502, 'QQ_UPSTREAM_ERROR', 'QQ service request failed');
+		}
+	}
+
+	private ssoError(reply: FastifyReply, statusCode: number, code: string, message: string) {
+		return reply.code(statusCode).send({ status: 'error', code, message });
+	}
+
+	/**
 	 * Final redirect after a successful QQ login, split by client:
 	 * - App flow: a custom-scheme deep link (`captraw://qq-callback?...`)
 	 *   the app declares itself, so sideloaded installs work without any

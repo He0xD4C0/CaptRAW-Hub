@@ -173,6 +173,8 @@ export class ApiServerService {
 		fastify.get('/qq/auth', (request, reply) => this.qqSigninApiService.auth(request as any, reply));
 		fastify.get('/qq/callback', (request, reply) => this.qqSigninApiService.callback(request as any, reply));
 		fastify.post('/qq/callback', (request, reply) => this.qqSigninApiService.callback(request as any, reply));
+		// Native-app SSO exchange (the app holds the QQ access token + OpenID).
+		fastify.post('/qq/sso', (request, reply) => this.qqSigninApiService.sso(request as any, reply));
 
 		fastify.get('/v1/instance/peers', async (request, reply) => {
 			const instances = await this.instancesRepository.find({

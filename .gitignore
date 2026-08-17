@@ -63,6 +63,7 @@ api-docs.json
 .DS_Store
 /files
 /logs
+/backup
 ormconfig.json
 temp
 /packages/frontend/src/**/*.stories.ts
