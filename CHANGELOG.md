@@ -24,6 +24,7 @@
 - Feat: 設定画面のセキュリティページに電話番号バインド UI を追加
 
 ### Server
+- Feat: QQ UnionID 自動関聯——web とネイティブの OpenID を同一 QQ ユーザーとして相互認識（qqUnionId 保存・検索、既存ユーザーは一度のバインドで移行）
 - Feat: 原生 SSO エンドポイント /api/qq/sso（移動アプリ OpenID で既存バインド直登 / 未バインド登録・バインド、IP レート制限、安定エラーコード、accessToken 非保存）
 - Feat: QQ バインドを web 用 qqOpenId と 移動アプリ用 qqSsoOpenId に分離（異なる AppID の OpenID を混用しない）、MeDetailed に qqSso マスクを追加、i/update-qq で両方を解約
 - Fix: QQ ログインの POST 登録/バインド処理で appClient 未定義エラーが発生する問題を修正（cookie 判定を共通化）

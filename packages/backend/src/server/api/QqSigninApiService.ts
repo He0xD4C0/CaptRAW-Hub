@@ -33,6 +33,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 type QqTicket = {
 	openId: string;
+	unionId: string | null;
 	nickname: string;
 	avatarUrl: string;
 	expiresAt: number;
@@ -195,8 +196,9 @@ export class QqSigninApiService {
 			const redirectUri = `${this.config.url}/api/qq/callback`;
 			const accessToken = await this.qqOAuthService.exchangeCode(code, redirectUri);
 
-			// Step 2: Get OpenID
-			const openId = await this.qqOAuthService.getOpenId(accessToken);
+			// Step 2: Get OpenID (+ cross-app UnionID when the developer group
+			// grants it; used to auto-link web and native bindings).
+			const { openid: openId, unionid } = await this.qqOAuthService.getOpenIdWithUnionId(accessToken);
 
 			// Step 3: Look up existing binding
 			const existingProfile = await this.userProfilesRepository.findOneBy({ qqOpenId: openId });
@@ -219,7 +221,7 @@ export class QqSigninApiService {
 			// Step 4: Not yet bound — get QQ user info and hand a one-time
 			// ticket to the webui-styled /qq-signin page (register or bind).
 			const qqUserInfo = await this.qqOAuthService.getUserInfo(accessToken, openId);
-			const ticket = this.createQqTicket(openId, qqUserInfo);
+			const ticket = this.createQqTicket(openId, unionid, qqUserInfo);
 			this.logger.info(`QQ callback: unbound OpenID, redirecting to /qq-signin`);
 			const nickname = encodeURIComponent(qqUserInfo.nickname);
 			const avatar = encodeURIComponent(qqUserInfo.figureurl_2 ?? '');
@@ -278,9 +280,10 @@ export class QqSigninApiService {
 				username,
 				passwordHash: null,
 			});
-			// Bind QQ OpenID
+			// Bind QQ OpenID (+ UnionID for cross-app auto-link)
 			await this.userProfilesRepository.update({ userId: account.id }, {
 				qqOpenId: ticket.openId,
+				qqUnionId: ticket.unionId,
 			});
 			// Auto-populate name and avatar from QQ profile (if user consented)
 			if (useQQProfile === 'on' && ticket.nickname) {
@@ -364,14 +367,20 @@ export class QqSigninApiService {
 				return this.redirectToQqSignin(reply, ticketId, ticket, 'Incorrect password', username);
 			}
 
-			// Check duplicate binding
+			// Check duplicate binding (both the OpenID and the cross-app UnionID)
 			const existingBinding = await this.userProfilesRepository.findOneBy({ qqOpenId: ticket.openId });
 			if (existingBinding) {
 				return this.redirectWithError(reply, 'This QQ account is already bound to another user');
 			}
+			if (ticket.unionId) {
+				const existingUnion = await this.userProfilesRepository.findOneBy({ qqUnionId: ticket.unionId });
+				if (existingUnion) {
+					return this.redirectWithError(reply, 'This QQ account is already bound to another user');
+				}
+			}
 
-			// Bind QQ to user
-			await this.userProfilesRepository.update({ userId: user.id }, { qqOpenId: ticket.openId });
+			// Bind QQ to user (OpenID + UnionID)
+			await this.userProfilesRepository.update({ userId: user.id }, { qqOpenId: ticket.openId, qqUnionId: ticket.unionId });
 
 			this.logger.info(`QQ ${ticket.openId} bound to user ${username} (${user.id})`);
 			this.dropQqTicket(ticketId);
@@ -429,13 +438,18 @@ export class QqSigninApiService {
 
 		try {
 			// The access token belongs to the mobile app id; validate it resolves
-			// to the same OpenID the client presented.
-			const tokenOpenId = await this.qqOAuthService.getOpenId(accessToken);
+			// to the same OpenID the client presented. The UnionID lets the same
+			// QQ user be recognised across web and native app ids.
+			const { openid: tokenOpenId, unionid } = await this.qqOAuthService.getOpenIdWithUnionId(accessToken);
 			if (tokenOpenId !== openId) {
 				return this.ssoError(reply, 403, 'QQ_CREDENTIALS_INVALID', 'Invalid QQ credentials');
 			}
 
-			const existingProfile = await this.userProfilesRepository.findOneBy({ qqSsoOpenId: openId });
+			// 1) direct native binding, 2) cross-app UnionID match (web binding)
+			let existingProfile = await this.userProfilesRepository.findOneBy({ qqSsoOpenId: openId });
+			if (existingProfile == null && unionid) {
+				existingProfile = await this.userProfilesRepository.findOneBy({ qqUnionId: unionid });
+			}
 			if (existingProfile) {
 				const user = await this.usersRepository.findOneBy({ id: existingProfile.userId }) as MiLocalUser;
 				if (!user || user.isSuspended) {
@@ -465,7 +479,7 @@ export class QqSigninApiService {
 					return this.ssoError(reply, 409, 'USERNAME_TAKEN', 'Username is already taken');
 				}
 				const { account } = await this.signupService.signup({ username, passwordHash: null });
-				await this.userProfilesRepository.update({ userId: account.id }, { qqSsoOpenId: openId });
+				await this.userProfilesRepository.update({ userId: account.id }, { qqSsoOpenId: openId, qqUnionId: unionid });
 				if (body.useQQProfile === true && qqUserInfo.nickname) {
 					const userUpdates: Record<string, unknown> = { name: qqUserInfo.nickname.slice(0, 50) };
 					if (qqUserInfo.figureurl_2) {
@@ -509,7 +523,10 @@ export class QqSigninApiService {
 				if (await this.userProfilesRepository.findOneBy({ qqSsoOpenId: openId })) {
 					return this.ssoError(reply, 409, 'QQ_SSO_ALREADY_BOUND', 'This QQ account is already bound to another user');
 				}
-				await this.userProfilesRepository.update({ userId: user.id }, { qqSsoOpenId: openId });
+				if (unionid && await this.userProfilesRepository.findOneBy({ qqUnionId: unionid })) {
+					return this.ssoError(reply, 409, 'QQ_SSO_ALREADY_BOUND', 'This QQ account is already bound to another user');
+				}
+				await this.userProfilesRepository.update({ userId: user.id }, { qqSsoOpenId: openId, qqUnionId: unionid });
 				const signinResult = await this.signinService.signin(request, reply, user);
 				const packed = await this.userEntityService.pack(user, user, { schema: 'MeDetailed' });
 				return { status: 'ok', token: signinResult.i, user: packed };
@@ -544,10 +561,11 @@ export class QqSigninApiService {
 		}
 	}
 
-	private createQqTicket(openId: string, qqUserInfo: { nickname: string; figureurl: string; figureurl_2: string }): string {
+	private createQqTicket(openId: string, unionId: string | null, qqUserInfo: { nickname: string; figureurl: string; figureurl_2: string }): string {
 		const ticket = secureRndstr(32);
 		this.qqTickets.set(ticket, {
 			openId,
+			unionId,
 			nickname: qqUserInfo.nickname,
 			avatarUrl: qqUserInfo.figureurl_2 ?? '',
 			expiresAt: Date.now() + (1000 * 60 * 10),

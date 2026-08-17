@@ -62,6 +62,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			await this.userProfilesRepository.update({ userId: me.id }, {
 				qqOpenId: null,
 				qqSsoOpenId: null,
+				qqUnionId: null,
 			});
 
 			// Publish meUpdated event so the client refreshes user state

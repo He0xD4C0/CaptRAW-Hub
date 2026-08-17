@@ -183,7 +183,19 @@ export class QqOAuthService {
 	 */
 	@bindThis
 	public async getOpenId(accessToken: string): Promise<string> {
-		const url = `https://graph.qq.com/oauth2.0/me?access_token=${encodeURIComponent(accessToken)}&fmt=json`;
+		const res = await this.getOpenIdWithUnionId(accessToken);
+		return res.openid;
+	}
+
+	/**
+	 * Like getOpenId, but also requests the cross-app UnionID. QQ returns a
+	 * unionid only when the consuming app belongs to the same developer group
+	 * and has unionid permission; it is the same value across that group's
+	 * apps for the same QQ user, so it can link web and native OpenIDs.
+	 */
+	@bindThis
+	public async getOpenIdWithUnionId(accessToken: string): Promise<{ openid: string; unionid: string | null }> {
+		const url = `https://graph.qq.com/oauth2.0/me?access_token=${encodeURIComponent(accessToken)}&unionid=1&fmt=json`;
 
 		this.logger.info('Fetching QQ OpenID...');
 
@@ -206,7 +218,7 @@ export class QqOAuthService {
 				}
 				if (json.openid) {
 					this.logger.info(`Successfully obtained QQ OpenID: ${json.openid}`);
-					return json.openid;
+					return { openid: json.openid, unionid: json.unionid ?? null };
 				}
 			} catch (e) {
 				if (e instanceof Error && e.message.startsWith('QQ OAuth')) throw e;
@@ -222,7 +234,7 @@ export class QqOAuthService {
 				}
 				if (inner.openid) {
 					this.logger.info(`Successfully obtained QQ OpenID: ${inner.openid}`);
-					return inner.openid;
+					return { openid: inner.openid, unionid: inner.unionid ?? null };
 				}
 			}
 

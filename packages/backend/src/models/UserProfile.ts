@@ -126,6 +126,13 @@ export class MiUserProfile {
 	@Index('IDX_user_profile_qqSsoOpenId', { unique: true, where: '"qqSsoOpenId" IS NOT NULL' })
 	public qqSsoOpenId: string | null;
 
+	@Column('varchar', {
+		length: 128, nullable: true,
+		comment: 'QQ UnionID shared across the developer group apps.',
+	})
+	@Index('IDX_user_profile_qqUnionId', { unique: true, where: '"qqUnionId" IS NOT NULL' })
+	public qqUnionId: string | null;
+
 	@Column('boolean', {
 		default: true,
 	})
