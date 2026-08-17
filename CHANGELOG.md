@@ -13,6 +13,7 @@
 - Feat: 電話番号バインド機能（enablePhoneBinding メタ設定）
 
 ### Client
+- Feat: 管理パネルの QQ Login に原生 SSO セクションを追加（独立の移動アプリ AppID/AppKey、登録/バインド許可、パッケージ名・署名 MD5・SDK ダウンロード案内、有効化時必須入力チェック）
 - Feat: QQ ログインフローを webui デザインの専用ページ(/qq-signin)に刷新（登録/バインドフォーム、モバイル対応、エラー表示）
 - Fix: QQ ログインのポップアップ完了を cookie ポーリング化（成功ページ廃止に追従）
 - Feat: OIDC 設定管理画面（/admin/oidc-settings）
@@ -23,6 +24,8 @@
 - Feat: 設定画面のセキュリティページに電話番号バインド UI を追加
 
 ### Server
+- Feat: 原生 SSO エンドポイント /api/qq/sso（移動アプリ OpenID で既存バインド直登 / 未バインド登録・バインド、IP レート制限、安定エラーコード、accessToken 非保存）
+- Feat: QQ バインドを web 用 qqOpenId と 移動アプリ用 qqSsoOpenId に分離（異なる AppID の OpenID を混用しない）、MeDetailed に qqSso マスクを追加、i/update-qq で両方を解約
 - Fix: QQ ログインの POST 登録/バインド処理で appClient 未定義エラーが発生する問題を修正（cookie 判定を共通化）
 - Enhance: QQ ログインの独立した成功ページを廃止し、アプリは /qq-callback 深链へ、web はトップページへ直接リダイレクト
 - Enhance: QQ 未バインド時の登録/バインドをワンタイムチケット方式に変更（OpenID の偽造を防止、/qq-signin ページへ誘導）
