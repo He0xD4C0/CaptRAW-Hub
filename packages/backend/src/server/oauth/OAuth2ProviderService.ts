@@ -5,21 +5,12 @@
 
 import dns from 'node:dns/promises';
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
-import * as htmlParser from 'node-html-parser';
+import type * as htmlParser from 'node-html-parser';
 import httpLinkHeader from 'http-link-header';
 import ipaddr from 'ipaddr.js';
 import fastifyCors from '@fastify/cors';
 import { verifyChallenge } from 'pkce-challenge';
 import { permissions as kinds } from 'misskey-js';
-import {
-	AccessDeniedError,
-	InvalidGrantError,
-	InvalidRequestError,
-	InvalidScopeError,
-	OAuthProviderError,
-	UnsupportedGrantTypeError,
-	UnsupportedResponseTypeError,
-} from './errors.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { Config } from '@/config.js';
@@ -35,8 +26,18 @@ import { LoggerService } from '@/core/LoggerService.js';
 import { OIDCTokenService } from '@/core/OIDCTokenService.js';
 import Logger from '@/logger.js';
 import { StatusError } from '@/misc/status-error.js';
+import { parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
 import { OAuthPage } from '@/server/web/views/oauth.js';
+import {
+	AccessDeniedError,
+	InvalidGrantError,
+	InvalidRequestError,
+	InvalidScopeError,
+	OAuthProviderError,
+	UnsupportedGrantTypeError,
+	UnsupportedResponseTypeError,
+} from './errors.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 
 // TODO: Consider migrating to @node-oauth/oauth2-server once
@@ -178,7 +179,9 @@ function parseMicroformats(doc: htmlParser.HTMLElement, baseUrl: string, id: str
 
 async function discoverClientInformation(logger: Logger, httpRequestService: HttpRequestService, id: string): Promise<ClientInformation> {
 	try {
-		const res = await httpRequestService.send(id);
+		const res = await httpRequestService.send(id, {
+			size: UNTRUSTED_HTML_MAX_LENGTH,
+		});
 
 		const redirectUris: string[] = [];
 		let name = id;
@@ -244,7 +247,7 @@ async function discoverClientInformation(logger: Logger, httpRequestService: Htt
 			// and if there is an [h-app] with a url property matching the client_id URL,
 			// then it should use the name and icon and display them on the authorization prompt."
 			const text = await res.text();
-			const doc = htmlParser.parse(`<div>${text}</div>`);
+			const doc = parseUntrustedHtml(`<div>${text}</div>`);
 
 			redirectUris.push(...[...doc.querySelectorAll('link[rel=redirect_uri][href]')].map(el => el.attributes.href));
 
@@ -500,7 +503,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 
 	#finalizeAuthorizationRequest(seed: AuthorizationRequestSeed): AuthorizationRequest {
 		const scopes = [...new Set(seed.requestedScope)].filter(scope =>
-			(<readonly string[]>kinds).includes(scope) || oidcScopes.includes(scope)
+			(<readonly string[]>kinds).includes(scope) || oidcScopes.includes(scope),
 		);
 		if (!seed.requestedScope.length || !scopes.length) {
 			throw new InvalidScopeError('`scope` parameter has no known scope', seed.requestedScope.join(' '));
@@ -570,6 +573,13 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 	@bindThis
 	public async createServer(fastify: FastifyInstance): Promise<void> {
 		registerFormBodyParser(fastify);
+
+		fastify.addHook('onRequest', (request, reply, done) => {
+			// クリックジャッキング防止のためiFrameの中に入れられないようにする
+			reply.header('X-Frame-Options', 'DENY');
+			reply.header('Content-Security-Policy', 'frame-ancestors \'none\'');
+			done();
+		});
 
 		fastify.get('/authorize', async (request, reply) => {
 			let validatedRedirectUri: string | undefined;
@@ -770,6 +780,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 					const user = await this.usersRepository.findOneBy({ id: granted.userId });
 					if (user) {
 						const idToken = await this.oidcTokenService.generateIdToken(user, granted.clientId, {
+							scopes: granted.scopes,
 							nonce: granted.nonce,
 							authTime: granted.authTime,
 						});

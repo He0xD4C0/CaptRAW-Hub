@@ -6,7 +6,7 @@
 import { generateKeyPair } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
-import { DataSource, IsNull } from 'typeorm';
+import { DataSource, IsNull, type EntityManager } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta, UsedUsernamesRepository, UsersRepository } from '@/models/_.js';
 import { MiUser } from '@/models/User.js';
@@ -57,54 +57,21 @@ export class SignupService {
 		ignorePreservedUsernames?: boolean;
 		/** @deprecated TEMPORARY: expires 2026-08-31. Remove after that date. */
 		customId?: string | null;
-	}) {
+	}, beforeCommit?: (manager: EntityManager, account: MiUser) => Promise<void>) {
 		const { username, password, passwordHash, host } = opts;
 		let hash = passwordHash;
 
-		// Validate username
-		if (!this.userEntityService.validateLocalUsername(username)) {
-			throw new Error('INVALID_USERNAME');
-		}
-
+		await this.validateSignupInput(username, password, opts.ignorePreservedUsernames);
 		if (password != null && passwordHash == null) {
-			// Validate password
-			if (!this.userEntityService.validatePassword(password)) {
-				throw new Error('INVALID_PASSWORD');
-			}
-
-			// Generate hash of password
-			const salt = await bcrypt.genSalt(8);
-			hash = await bcrypt.hash(password, salt);
+			hash = await bcrypt.hash(password, await bcrypt.genSalt(8));
 		}
 
-		// Generate secret
 		const secret = generateNativeUserToken();
-
-		// Check username duplication
-		if (await this.usersRepository.exists({ where: { usernameLower: username.toLowerCase(), host: IsNull() } })) {
-			throw new Error('DUPLICATED_USERNAME');
-		}
-
-		// Check deleted username duplication
-		if (await this.usedUsernamesRepository.exists({ where: { username: username.toLowerCase() } })) {
-			throw new Error('USED_USERNAME');
-		}
-
-		if (!opts.ignorePreservedUsernames && this.meta.rootUserId != null) {
-			const isPreserved = this.meta.preservedUsernames.map(x => x.toLowerCase()).includes(username.toLowerCase());
-			if (isPreserved) {
-				throw new Error('USED_USERNAME');
-			}
-
-			const hasProhibitedWords = this.utilityService.isKeyWordIncluded(username.toLowerCase(), this.meta.prohibitedWordsForNameOfUser);
-			if (hasProhibitedWords) {
-				throw new Error('USED_USERNAME');
-			}
-		}
 
 		// TEMPORARY: customId support — expires 2026-08-31, remove after that date.
 		let userId = this.idService.gen();
 		if (opts.customId) {
+			if (Date.now() >= Date.UTC(2026, 7, 31)) throw new Error('CUSTOM_ID_EXPIRED');
 			if (opts.customId.length > 32 || opts.customId.length < 1) {
 				throw new Error('INVALID_CUSTOM_ID');
 			}
@@ -135,12 +102,21 @@ export class SignupService {
 
 		// Start transaction
 		await this.db.transaction(async transactionalEntityManager => {
+			// ローカルユーザーのユーザー名は host が NULL のため、(usernameLower, host) の
+			// 複合ユニークインデックスでは重複を防げない（NULLは互いにdistinct扱い）。
+			// 同一ユーザー名の並行サインアップをトランザクション単位のadvisory lockで直列化し、
+			// チェック→挿入のTOCTOU競合を排除する。
+			await transactionalEntityManager.query(
+				'SELECT pg_advisory_xact_lock(hashtext($1))',
+				[`signup:username:${username.toLowerCase()}`],
+			);
+
 			const exist = await transactionalEntityManager.findOneBy(MiUser, {
 				usernameLower: username.toLowerCase(),
 				host: IsNull(),
 			});
 
-			if (exist) throw new Error(' the username is already used');
+			if (exist) throw new Error('DUPLICATED_USERNAME');
 
 			account = await transactionalEntityManager.save(new MiUser({
 				id: userId,
@@ -166,6 +142,8 @@ export class SignupService {
 				createdAt: new Date(),
 				username: username.toLowerCase(),
 			}));
+
+			if (beforeCommit) await beforeCommit(transactionalEntityManager, account);
 		});
 
 		this.usersChart.update(account, true);
@@ -176,5 +154,43 @@ export class SignupService {
 		}
 
 		return { account, secret };
+	}
+
+	/** Shared by immediate and email-pending registration; no QQ-specific validation fork. */
+	@bindThis
+	public async validateSignupInput(username: string, password?: string | null, ignorePreservedUsernames = false): Promise<void> {
+		// Validate username
+		if (typeof username !== 'string' || !this.userEntityService.validateLocalUsername(username)) {
+			throw new Error('INVALID_USERNAME');
+		}
+
+		if (password != null) {
+			// Validate password
+			if (typeof password !== 'string' || !this.userEntityService.validatePassword(password)) {
+				throw new Error('INVALID_PASSWORD');
+			}
+		}
+
+		// Check username duplication
+		if (await this.usersRepository.exists({ where: { usernameLower: username.toLowerCase(), host: IsNull() } })) {
+			throw new Error('DUPLICATED_USERNAME');
+		}
+
+		// Check deleted username duplication
+		if (await this.usedUsernamesRepository.exists({ where: { username: username.toLowerCase() } })) {
+			throw new Error('USED_USERNAME');
+		}
+
+		if (!ignorePreservedUsernames && this.meta.rootUserId != null) {
+			const isPreserved = this.meta.preservedUsernames.map(x => x.toLowerCase()).includes(username.toLowerCase());
+			if (isPreserved) {
+				throw new Error('USED_USERNAME');
+			}
+
+			const hasProhibitedWords = this.utilityService.isKeyWordIncluded(username.toLowerCase(), this.meta.prohibitedWordsForNameOfUser);
+			if (hasProhibitedWords) {
+				throw new Error('USED_USERNAME');
+			}
+		}
 	}
 }

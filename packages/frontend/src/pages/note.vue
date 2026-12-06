@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<Transition :name="prefer.s.animation ? 'fade' : ''" mode="out-in">
 			<div v-if="note">
 				<div v-if="showNext" class="_margin">
-					<MkNotesTimeline direction="up" :withControl="false" :pullToRefresh="false" class="" :paginator="showNext === 'channel' ? nextChannelPaginator : nextUserPaginator" :noGap="true" :forceDisableInfiniteScroll="true" />
+					<MkNotesTimeline direction="up" :withControl="false" :pullToRefresh="false" class="" :paginator="showNext === 'channel' ? nextChannelPaginator : nextUserPaginator" :noGap="true" :forceDisableInfiniteScroll="true"/>
 				</div>
 
 				<div class="_margin">
@@ -19,6 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 					<div class="_margin _gaps_s">
 						<MkRemoteCaution v-if="note.user.host != null" :href="note.url ?? note.uri"/>
+						<h1 :class="$style.pageTitle" data-seo-page-heading>{{ pageHeading }}</h1>
 						<MkNoteDetailed :key="note.id" v-model:note="note" :initialTab="initialTab" :class="$style.note"/>
 					</div>
 					<div v-if="clips && clips.length > 0" class="_margin">
@@ -73,9 +74,24 @@ const props = defineProps<{
 }>();
 
 const note = ref<null | Misskey.entities.Note>(CTX_NOTE);
+const pageHeading = computed(() => {
+	if (note.value == null) return '';
+	const text = note.value.text?.replace(/\s+/g, ' ').trim() ?? '';
+	const imageCaption = note.value.files?.find(file => file.type.startsWith('image/') && file.comment?.trim())?.comment?.trim() ?? '';
+	const tags = (note.value.tags ?? []).filter(tag => tag.trim() !== '').slice(0, 3);
+	const source = text || imageCaption || (tags.length > 0 ? `摄影作品：${tags.map(tag => `#${tag}`).join(' ')}` : `摄影作品 ${dateString(note.value.createdAt)}`);
+	const characters = Array.from(source);
+	return characters.length > 80 ? `${characters.slice(0, 79).join('')}…` : source;
+});
 const clips = ref<Misskey.entities.Clip[]>();
 const showPrev = ref<'user' | 'channel' | false>(false);
 const showNext = ref<'user' | 'channel' | false>(false);
+const initialTab = computed<'reactions' | 'replies' | 'renotes' | undefined>(() => {
+	if (['reactions', 'replies', 'renotes'].includes(props.initialTab ?? '')) {
+		return props.initialTab as 'reactions' | 'replies' | 'renotes';
+	}
+	return undefined;
+});
 const error = ref();
 
 const prevUserPaginator = markRaw(new Paginator('users/notes', {
@@ -180,6 +196,13 @@ definePage(() => ({
 .fade-enter-from,
 .fade-leave-to {
 	opacity: 0;
+}
+
+.pageTitle {
+	margin: 0;
+	font-size: 1.25rem;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
 }
 
 .loadNext,

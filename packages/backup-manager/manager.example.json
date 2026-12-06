@@ -1,0 +1,14 @@
+{
+  "environment": "production",
+  "tokenFile": "/secrets/api-token",
+  "stateDir": "/state",
+  "jobsDir": "/jobs",
+  "legacyDir": "/legacy",
+  "local": { "repository": "/legacy/v2/repository", "passwordFile": "/secrets/restic-password" },
+  "remote": null,
+  "postgres": { "host": "postgres", "port": 5432, "database": "misskey", "user": "captraw_backup", "passwordFile": "/secrets/postgres-password" },
+  "redis": { "host": "redis", "port": 6379, "user": "backup", "passwordFile": "/secrets/redis-password" },
+  "inputs": { "files": "/inputs/files", "runtime": "/inputs/runtime", "release": "/release" },
+  "media": null,
+  "runner": { "url": "http://backup-runner:4311", "tokenFile": "/secrets/runner-token", "publicUrl": "http://localhost:3001" }
+}

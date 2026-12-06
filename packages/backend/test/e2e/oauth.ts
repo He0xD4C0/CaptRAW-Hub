@@ -20,6 +20,7 @@ import {
 	ResourceOwnerPassword,
 } from 'simple-oauth2';
 import pkceChallenge from 'pkce-challenge';
+import { createLocalJWKSet, jwtVerify } from 'jose';
 import * as htmlParser from 'node-html-parser';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { api, port, sendEnvUpdateRequest, signup } from '../utils.js';
@@ -45,6 +46,7 @@ interface AuthorizationParamsExtended {
 	state: string;
 	code_challenge?: string;
 	code_challenge_method?: string;
+	nonce?: string;
 }
 
 interface AuthorizationTokenConfigExtended extends AuthorizationTokenConfig {
@@ -105,7 +107,7 @@ async function fetchDecisionFromResponse(response: Response, user: misskey.entit
 	return await fetchDecision(transactionId, user, { cancel });
 }
 
-async function fetchAuthorizationCode(user: misskey.entities.SignupResponse, scope: string, code_challenge: string): Promise<{ client: AuthorizationCode, code: string }> {
+async function fetchAuthorizationCode(user: misskey.entities.SignupResponse, scope: string, code_challenge: string, nonce?: string): Promise<{ client: AuthorizationCode, code: string }> {
 	const client = new AuthorizationCode(clientConfig);
 
 	const response = await fetch(client.authorizeURL({
@@ -114,6 +116,7 @@ async function fetchAuthorizationCode(user: misskey.entities.SignupResponse, sco
 		state: 'state',
 		code_challenge,
 		code_challenge_method: 'S256',
+		nonce,
 	} as AuthorizationParamsExtended));
 	assert.strictEqual(response.status, 200);
 
@@ -241,6 +244,53 @@ describe('OAuth', () => {
 
 		const createResultBody = createResult.body as misskey.Endpoints['notes/create']['res'];
 		assert.strictEqual(createResultBody.createdNote.text, 'test');
+	});
+
+	test('OIDC code flow preserves nonce and verifies ID token against persisted JWKS', async () => {
+		const { code_challenge, code_verifier } = await pkceChallenge(128);
+		const nonce = 'container-regression-nonce';
+		const { client, code } = await fetchAuthorizationCode(alice, 'openid profile email', code_challenge, nonce);
+		const token = await client.getToken({ code, redirect_uri, code_verifier } as AuthorizationTokenConfigExtended);
+		const idToken = token.token.id_token;
+		assert.ok(typeof idToken === 'string');
+
+		const jwksResponse = await fetch(new URL('/oauth/jwks', host));
+		assert.strictEqual(jwksResponse.status, 200);
+		const jwks = await jwksResponse.json() as Parameters<typeof createLocalJWKSet>[0];
+		const { payload } = await jwtVerify(idToken, createLocalJWKSet(jwks), {
+			issuer: 'http://misskey.local',
+			audience: clientConfig.client.id,
+		});
+		assert.strictEqual(payload.sub, alice.id);
+		assert.strictEqual(payload.nonce, nonce);
+		assert.strictEqual(typeof payload.auth_time, 'number');
+
+		const userinfo = await fetch(new URL('/oauth/userinfo', host), {
+			headers: { authorization: 'Bearer ' + token.token.access_token },
+		});
+		assert.strictEqual(userinfo.status, 200);
+		const claims = await userinfo.json() as { sub: string; preferred_username: string };
+		assert.strictEqual(claims.sub, alice.id);
+		assert.strictEqual(claims.preferred_username, alice.username);
+	});
+
+	test.each(['openid', 'openid profile', 'openid email'])('OIDC grant %s restricts both ID token and UserInfo', async scope => {
+		const { code_challenge, code_verifier } = await pkceChallenge(128);
+		const { client, code } = await fetchAuthorizationCode(alice, scope, code_challenge);
+		const response = await client.getToken({ code, redirect_uri, code_verifier } as AuthorizationTokenConfigExtended);
+		assert.strictEqual(typeof response.token.id_token, 'string');
+		const jwks = await (await fetch(new URL('/oauth/jwks', host))).json() as Parameters<typeof createLocalJWKSet>[0];
+		const { payload } = await jwtVerify(response.token.id_token as string, createLocalJWKSet(jwks));
+		const userinfo = await (await fetch(new URL('/oauth/userinfo', host), {
+			headers: { authorization: 'Bearer ' + response.token.access_token },
+		})).json() as Record<string, unknown>;
+		assert.strictEqual(payload.sub, alice.id);
+		assert.strictEqual(userinfo.sub, alice.id);
+		for (const claims of [payload, userinfo]) {
+			if (scope.includes('profile')) assert.strictEqual(claims.preferred_username, alice.username);
+			else for (const field of ['preferred_username', 'name', 'picture']) assert.ok(!(field in claims));
+			if (!scope.includes('email')) for (const field of ['email', 'email_verified']) assert.ok(!(field in claims));
+		}
 	});
 
 	test('Two concurrent flows', async () => {
@@ -1071,7 +1121,6 @@ describe('OAuth', () => {
 					await assertDirectError(response, 400, 'invalid_request');
 				});
 			});
-
 
 			test('Disallow loopback', async () => {
 				await sendEnvUpdateRequest({ key: 'MISSKEY_TEST_CHECK_IP_RANGE', value: '1' });

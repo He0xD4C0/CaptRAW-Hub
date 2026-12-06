@@ -15,7 +15,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:waitOnDeny="true"
 				@accept="onAccept"
 				@deny="onDeny"
-			/>
+			>
+				<template #consentAdditionalInfo>
+					<ul v-if="oidcPermissions.length > 0" class="_gaps_s">
+						<li v-for="permission in oidcPermissions" :key="permission">{{ i18n.ts._oidc._scopes[permission] }}</li>
+					</ul>
+				</template>
+			</MkAuthConfirm>
 		</div>
 	</div>
 </PageWithAnimBg>
@@ -23,6 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import * as Misskey from 'misskey-js';
+import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import MkAuthConfirm from '@/components/MkAuthConfirm.vue';
 
@@ -33,7 +40,9 @@ if (transactionIdMeta) {
 
 const name = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:client-name"]')?.content;
 const logo = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:client-logo"]')?.content;
-const permissions = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:scope"]')?.content.split(' ').filter((p): p is typeof Misskey.permissions[number] => (Misskey.permissions as readonly string[]).includes(p)) ?? [];
+const scopes = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:scope"]')?.content.split(' ') ?? [];
+const permissions = scopes.filter((p): p is typeof Misskey.permissions[number] => (Misskey.permissions as readonly string[]).includes(p));
+const oidcPermissions = scopes.filter((p): p is 'openid' | 'profile' | 'email' => ['openid', 'profile', 'email'].includes(p));
 
 function doPost(token: string, decision: 'accept' | 'deny') {
 	const form = window.document.createElement('form');

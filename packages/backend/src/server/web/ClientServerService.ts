@@ -8,9 +8,8 @@ import { resolve } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
 import sharp from 'sharp';
-import { In, IsNull, MoreThan } from 'typeorm';
+import { ArrayContains, In, IsNull, MoreThan } from 'typeorm';
 import fastifyStatic from '@fastify/static';
-import fastifyProxy from '@fastify/http-proxy';
 import vary from 'vary';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
@@ -25,6 +24,7 @@ import type {
 	AnnouncementsRepository,
 	ChannelsRepository,
 	ClipsRepository,
+	DriveFilesRepository,
 	FlashsRepository,
 	GalleryPostsRepository,
 	MiMeta,
@@ -34,9 +34,12 @@ import type {
 	UserProfilesRepository,
 	UsersRepository,
 } from '@/models/_.js';
+import type { MiUser } from '@/models/User.js';
 import type Logger from '@/logger.js';
 import { handleRequestRedirectToOmitSearch } from '@/misc/fastify-hook-handlers.js';
 import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
+import { normalizeTag } from '@/misc/normalize-tag.js';
+import { shouldHideNoteByTime } from '@/misc/should-hide-note-by-time.js';
 import { bindThis } from '@/decorators.js';
 import { FlashEntityService } from '@/core/entities/FlashEntityService.js';
 import { ReversiGameEntityService } from '@/core/entities/ReversiGameEntityService.js';
@@ -48,10 +51,11 @@ import { UrlPreviewService } from './UrlPreviewService.js';
 import { ClientLoggerService } from './ClientLoggerService.js';
 import { HtmlTemplateService } from './HtmlTemplateService.js';
 
-import { BasePage } from './views/base.js';
+import { BasePage, type SeoRecentNote } from './views/base.js';
+import { htmlToPlainText } from '@/misc/html-to-plain-text.js';
 import { UserPage } from './views/user.js';
 import { NotePage } from './views/note.js';
-import { PagePage } from './views/page.js';
+import { getPageSeoText, isPageSeoIndexable, PagePage } from './views/page.js';
 import { ClipPage } from './views/clip.js';
 import { FlashPage } from './views/flash.js';
 import { GalleryPostPage } from './views/gallery-post.js';
@@ -79,6 +83,9 @@ export class ClientServerService {
 	private readonly frontendEmbedViteOut: string;
 	private readonly tarball: string;
 	private sitemapCache: { body: string; at: number } | null = null;
+	private homepageSeoNotesCache: { notes: SeoRecentNote[]; at: number } | null = null;
+	private gallerySeoNotesCache: { notes: SeoRecentNote[]; at: number } | null = null;
+	private readonly tagSeoNotesCache = new Map<string, { notes: SeoRecentNote[]; at: number }>();
 
 	constructor(
 		@Inject(DI.config)
@@ -95,6 +102,9 @@ export class ClientServerService {
 
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
+
+		@Inject(DI.driveFilesRepository)
+		private driveFilesRepository: DriveFilesRepository,
 
 		@Inject(DI.galleryPostsRepository)
 		private galleryPostsRepository: GalleryPostsRepository,
@@ -144,6 +154,308 @@ export class ClientServerService {
 		this.frontendViteOut = resolve(this.config.projectBuiltDir, '_frontend_vite_');
 		this.frontendEmbedViteOut = resolve(this.config.projectBuiltDir, '_frontend_embed_vite_');
 		this.tarball = resolve(this.config.projectBuiltDir, 'tarball');
+	}
+
+	@bindThis
+	private async getSeoNoteImageCaptions(notes: Array<{ id: string; text: string | null; fileIds: string[] }>): Promise<Map<string, string[]>> {
+		const notesNeedingCaptions = notes.filter(note =>
+			Array.from(note.text?.replace(/\s+/g, ' ').trim() ?? '').length < 40 && note.fileIds.length > 0,
+		);
+		const fileIds = [...new Set(notesNeedingCaptions.flatMap(note => note.fileIds))];
+		const captionsByNoteId = new Map<string, string[]>();
+		const captionsByFileId = new Map<string, string>();
+		for (let offset = 0; offset < fileIds.length; offset += 5000) {
+			const files = await this.driveFilesRepository.find({
+				where: { id: In(fileIds.slice(offset, offset + 5000)), isSensitive: false },
+				select: { id: true, type: true, comment: true },
+			});
+
+			for (const file of files) {
+				if (!file.type.startsWith('image/')) continue;
+				const caption = file.comment?.replace(/\s+/g, ' ').trim();
+				if (caption == null || caption === '') continue;
+				captionsByFileId.set(file.id, caption);
+			}
+		}
+
+		for (const note of notesNeedingCaptions) {
+			const captions = [...new Set(note.fileIds)]
+				.map(fileId => captionsByFileId.get(fileId))
+				.filter((caption): caption is string => caption != null);
+			if (captions.length > 0) captionsByNoteId.set(note.id, captions);
+		}
+
+		return captionsByNoteId;
+	}
+
+	private getSeoNoteSearchText(text: string | null, imageCaptions: string[] = []): string {
+		return [text, ...imageCaptions]
+			.map(value => value?.replace(/\s+/g, ' ').trim() ?? '')
+			.filter(value => value !== '')
+			.join(' ');
+	}
+
+	@bindThis
+	private async getHomepageSeoNotes(tag?: string): Promise<SeoRecentNote[]> {
+		const cacheTtl = ms('30 seconds');
+		const normalizedTag = tag == null ? null : normalizeTag(tag);
+		if (normalizedTag != null && Array.from(normalizedTag).length > 64) return [];
+
+		if (normalizedTag == null && this.homepageSeoNotesCache != null && Date.now() - this.homepageSeoNotesCache.at < cacheTtl) {
+			return this.homepageSeoNotesCache.notes;
+		}
+		if (normalizedTag != null) {
+			const cached = this.tagSeoNotesCache.get(normalizedTag);
+			if (cached != null && Date.now() - cached.at < cacheTtl) return cached.notes;
+		}
+
+		let featuredNotes: SeoRecentNote[] = [];
+		if (this.meta.ugcVisibilityForVisitor !== 'none') {
+			const candidates = await this.notesRepository.find({
+				where: {
+					visibility: 'public',
+					userHost: IsNull(),
+					channelId: IsNull(),
+					...(normalizedTag != null ? { tags: ArrayContains([normalizedTag]) } : {}),
+					id: MoreThan(this.idService.gen(Date.now() - ms('90 days'))),
+					replyId: IsNull(),
+					renoteId: IsNull(),
+					cw: IsNull(),
+					hasPoll: false,
+				},
+				order: { id: 'DESC' },
+				take: 100,
+				select: { id: true, userId: true, text: true, tags: true, fileIds: true },
+			});
+
+			const candidateUserIds = [...new Set(candidates.map(note => note.userId))];
+			if (candidateUserIds.length > 0) {
+				const users = await this.usersRepository.find({
+					where: {
+						id: In(candidateUserIds),
+						host: IsNull(),
+						isDeleted: false,
+						isSuspended: false,
+						requireSigninToViewContents: false,
+					},
+					select: {
+						id: true,
+						username: true,
+						name: true,
+						makeNotesHiddenBefore: true,
+						makeNotesFollowersOnlyBefore: true,
+					},
+				});
+
+				const visibleProfiles = users.length > 0
+					? await this.userProfilesRepository.find({
+						where: { userId: In(users.map(user => user.id)), noCrawle: false, preventAiLearning: false },
+						select: { userId: true },
+					})
+					: [];
+				const visibleUserIds = new Set(visibleProfiles.map(profile => profile.userId));
+				const imageCaptionsByNoteId = await this.getSeoNoteImageCaptions(candidates.filter(note => visibleUserIds.has(note.userId)));
+				const usersById = new Map(users.map(user => [user.id, user]));
+				const rankedNotes: Array<{ score: number; note: SeoRecentNote }> = [];
+
+				for (const note of candidates) {
+					const author = usersById.get(note.userId);
+					if (author == null || !visibleUserIds.has(note.userId)) continue;
+
+					const publishedDate = this.idService.parse(note.id).date;
+					if (
+						shouldHideNoteByTime(author.makeNotesHiddenBefore, publishedDate) ||
+						shouldHideNoteByTime(author.makeNotesFollowersOnlyBefore, publishedDate)
+					) continue;
+
+					const text = note.text?.replace(/\s+/g, ' ').trim() ?? '';
+					const imageCaptions = imageCaptionsByNoteId.get(note.id) ?? [];
+					const searchText = this.getSeoNoteSearchText(text, imageCaptions);
+					const searchCharacters = Array.from(searchText);
+					const tags = (note.tags ?? []).filter(tag => tag.trim() !== '').slice(0, 4);
+					if (searchCharacters.length < 40) continue;
+
+					const titleContext = Array.from(text).length >= 40 ? text : [text, imageCaptions[0]].filter(Boolean).join('｜');
+					const firstSentence = titleContext.split(/[。！？.!?]/u)[0]?.trim();
+					const titleSource = firstSentence || (tags.length > 0 ? `摄影作品：${tags.map(tag => `#${tag}`).join(' ')}` : text);
+					const titleCharacters = Array.from(titleSource);
+					const title = `${titleCharacters.slice(0, 64).join('')}${titleCharacters.length > 64 ? '…' : ''}`;
+					const excerpt = searchCharacters.length > titleCharacters.length + 20
+						? `${searchCharacters.slice(0, 180).join('')}${searchCharacters.length > 180 ? '…' : ''}`
+						: undefined;
+					const authorName = author.name?.trim() || `@${author.username}`;
+					const authorUrl = `${this.config.url}/@${encodeURIComponent(author.username)}`;
+
+					rankedNotes.push({
+						score: Math.min(searchCharacters.length, 300) + Math.min(tags.length, 4) * 40,
+						note: {
+							url: `${this.config.url}/notes/${note.id}`,
+							title,
+							...(excerpt ? { excerpt } : {}),
+							authorUrl,
+							authorName,
+							publishedAt: publishedDate.toISOString(),
+							tags,
+						},
+					});
+				}
+
+				featuredNotes = rankedNotes
+					.sort((a, b) => b.score - a.score || b.note.publishedAt.localeCompare(a.note.publishedAt))
+					.slice(0, 6)
+					.map(entry => entry.note);
+			}
+		}
+
+		const cacheEntry = { notes: featuredNotes, at: Date.now() };
+		if (normalizedTag == null) {
+			this.homepageSeoNotesCache = cacheEntry;
+		} else {
+			if (this.tagSeoNotesCache.size >= 128 && !this.tagSeoNotesCache.has(normalizedTag)) {
+				const oldestTag = [...this.tagSeoNotesCache.entries()].sort((a, b) => a[1].at - b[1].at)[0]?.[0];
+				if (oldestTag != null) this.tagSeoNotesCache.delete(oldestTag);
+			}
+			this.tagSeoNotesCache.set(normalizedTag, cacheEntry);
+		}
+		return featuredNotes;
+	}
+
+	@bindThis
+	private async getGallerySeoNotes(): Promise<SeoRecentNote[]> {
+		const cacheTtl = ms('30 seconds');
+		if (this.gallerySeoNotesCache != null && Date.now() - this.gallerySeoNotesCache.at < cacheTtl) {
+			return this.gallerySeoNotesCache.notes;
+		}
+
+		const featuredNotes: SeoRecentNote[] = [];
+		if (this.meta.ugcVisibilityForVisitor !== 'none') {
+			const candidates = await this.galleryPostsRepository.find({
+				where: { isSensitive: false },
+				order: { updatedAt: 'DESC' },
+				take: 100,
+				relations: { user: true },
+			});
+
+			const candidateUserIds = [...new Set(candidates
+				.filter(post => post.user != null && post.user.host == null && !post.user.isDeleted && !post.user.isSuspended && !post.user.requireSigninToViewContents)
+				.map(post => post.userId))];
+			const profiles = candidateUserIds.length > 0
+				? await this.userProfilesRepository.find({
+					where: { userId: In(candidateUserIds), noCrawle: false, preventAiLearning: false },
+					select: { userId: true },
+				})
+				: [];
+			const indexableUserIds = new Set(profiles.map(profile => profile.userId));
+			const candidateFileIds = [...new Set(candidates.flatMap(post => post.fileIds))];
+			const imageFiles = candidateFileIds.length > 0
+				? await this.driveFilesRepository.find({
+					where: { id: In(candidateFileIds), isSensitive: false },
+					select: { id: true, type: true },
+				})
+				: [];
+			const visibleImageFileIds = new Set(imageFiles
+				.filter(file => file.type.startsWith('image/'))
+				.map(file => file.id));
+
+			for (const post of candidates) {
+				const author = post.user;
+				const title = post.title.trim();
+				const description = post.description?.replace(/\s+/g, ' ').trim() ?? '';
+				const hasImage = post.fileIds.some(fileId => visibleImageFileIds.has(fileId));
+				if (
+					author == null ||
+					author.host != null ||
+					author.isDeleted ||
+					author.isSuspended ||
+					author.requireSigninToViewContents ||
+					!indexableUserIds.has(post.userId) ||
+					title.length < 3 ||
+					(!hasImage && Array.from(description).length < 40)
+				) continue;
+
+				const publishedDate = this.idService.parse(post.id).date;
+				const authorName = author.name?.trim() || `@${author.username}`;
+				const descriptionCharacters = Array.from(description);
+				const excerpt = descriptionCharacters.length > 180
+					? `${descriptionCharacters.slice(0, 179).join('')}…`
+					: description || undefined;
+				featuredNotes.push({
+					url: `${this.config.url}/gallery/${post.id}`,
+					title,
+					...(excerpt ? { excerpt } : {}),
+					authorUrl: `${this.config.url}/@${encodeURIComponent(author.username)}`,
+					authorName,
+					publishedAt: publishedDate.toISOString(),
+					tags: (post.tags ?? []).filter(tag => tag.trim() !== '').slice(0, 4),
+				});
+				if (featuredNotes.length >= 6) break;
+			}
+		}
+
+		this.gallerySeoNotesCache = { notes: featuredNotes, at: Date.now() };
+		return featuredNotes;
+	}
+
+	@bindThis
+	private async getUserSeoNotes(user: MiUser): Promise<SeoRecentNote[]> {
+		const candidates = await this.notesRepository.find({
+			where: {
+				userId: user.id,
+				visibility: 'public',
+				userHost: IsNull(),
+				channelId: IsNull(),
+				id: MoreThan(this.idService.gen(Date.now() - ms('90 days'))),
+				replyId: IsNull(),
+				renoteId: IsNull(),
+				cw: IsNull(),
+				hasPoll: false,
+			},
+			order: { id: 'DESC' },
+			take: 60,
+			select: { id: true, text: true, tags: true, fileIds: true },
+		});
+		const imageCaptionsByNoteId = await this.getSeoNoteImageCaptions(candidates);
+
+		const authorName = user.name?.trim() || `@${user.username}`;
+		const authorUrl = `${this.config.url}/@${encodeURIComponent(user.username)}`;
+		const seoNotes: SeoRecentNote[] = [];
+
+		for (const note of candidates) {
+			const publishedDate = this.idService.parse(note.id).date;
+			if (
+				shouldHideNoteByTime(user.makeNotesHiddenBefore, publishedDate) ||
+				shouldHideNoteByTime(user.makeNotesFollowersOnlyBefore, publishedDate)
+			) continue;
+
+			const text = note.text?.replace(/\s+/g, ' ').trim() ?? '';
+			const imageCaptions = imageCaptionsByNoteId.get(note.id) ?? [];
+			const searchText = this.getSeoNoteSearchText(text, imageCaptions);
+			const searchCharacters = Array.from(searchText);
+			const tags = (note.tags ?? []).filter(tag => tag.trim() !== '').slice(0, 4);
+			if (searchCharacters.length < 40) continue;
+
+			const titleContext = Array.from(text).length >= 40 ? text : [text, imageCaptions[0]].filter(Boolean).join('｜');
+			const firstSentence = titleContext.split(/[。！？.!?]/u)[0]?.trim();
+			const titleSource = firstSentence || (tags.length > 0 ? `摄影作品：${tags.map(tag => `#${tag}`).join(' ')}` : `摄影作品 ${publishedDate.toISOString().slice(0, 10)}`);
+			const titleCharacters = Array.from(titleSource);
+			const title = `${titleCharacters.slice(0, 64).join('')}${titleCharacters.length > 64 ? '…' : ''}`;
+			const excerpt = searchCharacters.length > titleCharacters.length + 20
+				? `${searchCharacters.slice(0, 180).join('')}${searchCharacters.length > 180 ? '…' : ''}`
+				: undefined;
+
+			seoNotes.push({
+				url: `${this.config.url}/notes/${note.id}`,
+				title,
+				...(excerpt ? { excerpt } : {}),
+				authorUrl,
+				authorName,
+				publishedAt: publishedDate.toISOString(),
+				tags,
+			});
+			if (seoNotes.length >= 6) break;
+		}
+
+		return seoNotes;
 	}
 
 	@bindThis
@@ -238,19 +550,21 @@ export class ClientServerService {
 				done();
 			});
 		} else {
-			console.log('[ClientServerService] Proxying to Vite dev server.');
-			const viteHost = 'http://localhost';
+			this.clientLoggerService.logger.info('[ClientServerService] Proxying to Vite dev server.');
+			const fastifyProxy = import('@fastify/http-proxy');
+
+			const urlOriginWithoutPort = configUrl.origin.replace(/:\d+$/, '');
 
 			const port = (process.env.VITE_PORT ?? '5173');
 			fastify.register(fastifyProxy, {
-				upstream: viteHost + ':' + port,
+				upstream: urlOriginWithoutPort + ':' + port,
 				prefix: '/vite',
 				rewritePrefix: '/vite',
 			});
 
 			const embedPort = (process.env.EMBED_VITE_PORT ?? '5174');
 			fastify.register(fastifyProxy, {
-				upstream: viteHost + ':' + embedPort,
+				upstream: urlOriginWithoutPort + ':' + embedPort,
 				prefix: '/embed_vite',
 				rewritePrefix: '/embed_vite',
 			});
@@ -442,6 +756,7 @@ export class ClientServerService {
 				disallowedPaths.push(
 					'/@',
 					'/notes',
+					'/tags',
 				);
 			}
 
@@ -466,74 +781,221 @@ export class ClientServerService {
 			const origin = this.config.url;
 			const urls: string[] = [];
 
-			const staticPaths = [
-				'/',
-				'/timeline',
-				'/about',
-				'/contact',
-				'/about-misskey',
-				'/announcements',
-				'/explore',
-				'/tags',
-				'/channels',
-				'/gallery',
-				'/pages',
-			];
+			const staticPaths = ['/', '/about'];
 			for (const path of staticPaths) {
 				urls.push(`<url><loc>${escapeValue(origin + path)}</loc></url>`);
 			}
 
 			if (this.meta.ugcVisibilityForVisitor !== 'none') {
+				const gallerySeoNotes = await this.getGallerySeoNotes();
+				if (gallerySeoNotes.length >= 3 && new Set(gallerySeoNotes.map(note => note.authorUrl)).size >= 2) {
+					urls.push(`<url><loc>${escapeValue(origin + '/gallery')}</loc></url>`);
+				}
+
 				const users = await this.usersRepository.find({
 					where: {
 						host: IsNull(),
 						isDeleted: false,
 						isSuspended: false,
+						requireSigninToViewContents: false,
 						notesCount: MoreThan(0),
 					},
 					order: { lastActiveDate: 'DESC' },
 					take: 5000,
-					select: { id: true, username: true, lastActiveDate: true },
+					select: {
+						id: true,
+						username: true,
+						makeNotesHiddenBefore: true,
+						makeNotesFollowersOnlyBefore: true,
+					},
 				});
 
 				const profiles = await this.userProfilesRepository.find({
 					where: { userId: In(users.map(u => u.id)), noCrawle: false },
-					select: { userId: true },
+					select: { userId: true, description: true, preventAiLearning: true },
 				});
 				const crawableUserIds = new Set(profiles.map(p => p.userId));
-
+				const tagIndexableUserIds = new Set(profiles.filter(profile => !profile.preventAiLearning).map(profile => profile.userId));
+				const preventAiLearningUserIds = new Set(profiles.filter(profile => profile.preventAiLearning).map(profile => profile.userId));
+				const profileDescriptionsByUserId = new Map(profiles.map(profile => [profile.userId, profile.description]));
+				const sitemapProfileUserIds = new Set<string>();
+				const indexableUsersById = new Map<string, typeof users[number]>();
 				for (const user of users) {
 					if (!crawableUserIds.has(user.id)) continue;
-					const lastmod = user.lastActiveDate != null
-						? `<lastmod>${escapeValue(user.lastActiveDate.toISOString())}</lastmod>`
-						: '';
-					urls.push(`<url><loc>${escapeValue(origin + '/@' + encodeURIComponent(user.username))}</loc>${lastmod}</url>`);
+					indexableUsersById.set(user.id, user);
+					if (Array.from(profileDescriptionsByUserId.get(user.id)?.replace(/\s+/g, ' ').trim() ?? '').length >= 20) {
+						sitemapProfileUserIds.add(user.id);
+					}
 				}
 
 				const notes = await this.notesRepository.find({
 					where: {
 						visibility: 'public',
 						userHost: IsNull(),
-						id: MoreThan(this.idService.gen(Date.now() - ms('90 days'))),
+						channelId: IsNull(),
+						replyId: IsNull(),
 						renoteId: IsNull(),
+						cw: IsNull(),
 					},
 					order: { id: 'DESC' },
 					take: 10000,
-					select: { id: true, userId: true },
+					select: { id: true, userId: true, text: true, tags: true, attachedFileTypes: true, fileIds: true, hasPoll: true },
 				});
 
-				const unknownAuthorIds = [...new Set(notes.map(n => n.userId).filter(id => !crawableUserIds.has(id)))];
-				if (unknownAuthorIds.length > 0) {
-					const authorProfiles = await this.userProfilesRepository.find({
-						where: { userId: In(unknownAuthorIds), noCrawle: false },
-						select: { userId: true },
+				const pages = await this.pagesRepository.find({
+					where: { visibility: 'public' },
+					order: { updatedAt: 'DESC' },
+					take: 10000,
+					select: { name: true, title: true, summary: true, content: true, userId: true, updatedAt: true },
+				});
+
+				const galleryPosts = await this.galleryPostsRepository.find({
+					where: { isSensitive: false },
+					order: { updatedAt: 'DESC' },
+					take: 10000,
+					select: { id: true, userId: true, updatedAt: true, title: true, description: true, fileIds: true },
+				});
+				const candidateAuthorIds = [...new Set([
+					...notes.map(note => note.userId),
+					...pages.map(page => page.userId),
+					...galleryPosts.map(post => post.userId),
+				])].filter(id => !crawableUserIds.has(id));
+				if (candidateAuthorIds.length > 0) {
+					const candidateUsers = await this.usersRepository.find({
+						where: {
+							id: In(candidateAuthorIds),
+							host: IsNull(),
+							isDeleted: false,
+							isSuspended: false,
+							requireSigninToViewContents: false,
+						},
+						select: {
+							id: true,
+							username: true,
+							makeNotesHiddenBefore: true,
+							makeNotesFollowersOnlyBefore: true,
+						},
 					});
-					for (const profile of authorProfiles) crawableUserIds.add(profile.userId);
+					const candidateUserIds = candidateUsers.map(user => user.id);
+					const candidateProfiles = candidateUserIds.length > 0
+						? await this.userProfilesRepository.find({
+							where: { userId: In(candidateUserIds), noCrawle: false },
+							select: { userId: true, description: true, preventAiLearning: true },
+						})
+						: [];
+					const candidateCrawableUserIds = new Set(candidateProfiles.map(profile => profile.userId));
+					for (const profile of candidateProfiles) {
+						profileDescriptionsByUserId.set(profile.userId, profile.description);
+						if (profile.preventAiLearning) preventAiLearningUserIds.add(profile.userId);
+						if (!profile.preventAiLearning) tagIndexableUserIds.add(profile.userId);
+					}
+					for (const user of candidateUsers) {
+						if (!candidateCrawableUserIds.has(user.id)) continue;
+						crawableUserIds.add(user.id);
+						indexableUsersById.set(user.id, user);
+						if (Array.from(profileDescriptionsByUserId.get(user.id)?.replace(/\s+/g, ' ').trim() ?? '').length >= 20) {
+							sitemapProfileUserIds.add(user.id);
+						}
+					}
 				}
 
+				const galleryPostsNeedingImageLookup = galleryPosts.filter(post =>
+					crawableUserIds.has(post.userId) &&
+					Array.from(post.title.trim()).length >= 3 &&
+					Array.from(post.description?.trim() ?? '').length < 40,
+				);
+				const galleryFileIds = [...new Set(galleryPostsNeedingImageLookup.flatMap(post => post.fileIds))];
+				const galleryImageFileIds = new Set<string>();
+				for (let offset = 0; offset < galleryFileIds.length; offset += 5000) {
+					const files = await this.driveFilesRepository.find({
+						where: { id: In(galleryFileIds.slice(offset, offset + 5000)), isSensitive: false },
+						select: { id: true, type: true },
+					});
+					for (const file of files) {
+						if (file.type.startsWith('image/')) galleryImageFileIds.add(file.id);
+					}
+				}
+
+				const imageCaptionsByNoteId = await this.getSeoNoteImageCaptions(notes.filter(note => crawableUserIds.has(note.userId)));
+				const tagNoteStats = new Map<string, { noteCount: number; userIds: Set<string> }>();
+				const profileSeoNotesAfterId = this.idService.gen(Date.now() - ms('90 days'));
+				const profileSeoNoteCandidateCounts = new Map<string, number>();
 				for (const note of notes) {
 					if (!crawableUserIds.has(note.userId)) continue;
+					let profileSeoNoteRank = 0;
+					if (note.id > profileSeoNotesAfterId && !note.hasPoll) {
+						profileSeoNoteRank = (profileSeoNoteCandidateCounts.get(note.userId) ?? 0) + 1;
+						profileSeoNoteCandidateCounts.set(note.userId, profileSeoNoteRank);
+					}
+					const noteSearchText = this.getSeoNoteSearchText(note.text, imageCaptionsByNoteId.get(note.id));
+					const noteTextLength = Array.from(noteSearchText).length;
+					if (noteTextLength < 40) continue;
+					const author = indexableUsersById.get(note.userId);
+					if (author == null) continue;
+					const createdAt = this.idService.parse(note.id).date;
+					if (
+						shouldHideNoteByTime(author.makeNotesHiddenBefore, createdAt) ||
+						shouldHideNoteByTime(author.makeNotesFollowersOnlyBefore, createdAt)
+					) continue;
+					if (
+						profileSeoNoteRank > 0 &&
+						profileSeoNoteRank <= 60 &&
+						!preventAiLearningUserIds.has(note.userId)
+					) sitemapProfileUserIds.add(note.userId);
 					urls.push(`<url><loc>${escapeValue(origin + '/notes/' + note.id)}</loc><lastmod>${escapeValue(this.idService.parse(note.id).date.toISOString())}</lastmod></url>`);
+
+					if (
+						note.id > profileSeoNotesAfterId &&
+						!note.hasPoll &&
+						noteTextLength >= 40 &&
+						tagIndexableUserIds.has(note.userId)
+					) {
+						const noteTags = new Set((note.tags ?? []).map(normalizeTag).filter(tag => tag !== ''));
+						for (const tag of noteTags) {
+							const stats = tagNoteStats.get(tag) ?? { noteCount: 0, userIds: new Set<string>() };
+							stats.noteCount++;
+							stats.userIds.add(note.userId);
+							tagNoteStats.set(tag, stats);
+						}
+					}
+				}
+
+				const indexableTags = [...tagNoteStats.entries()]
+					.filter(([, stats]) => stats.noteCount >= 3 && stats.userIds.size >= 2)
+					.sort((a, b) => b[1].noteCount - a[1].noteCount || a[0].localeCompare(b[0]))
+					.slice(0, 200);
+				for (const [tag] of indexableTags) {
+					urls.push(`<url><loc>${escapeValue(`${origin}/tags/${encodeURIComponent(tag)}`)}</loc></url>`);
+				}
+
+				for (const page of pages) {
+					if (!crawableUserIds.has(page.userId)) continue;
+					const author = indexableUsersById.get(page.userId);
+					if (author == null) continue;
+					const pageTitle = page.title.trim() || page.name;
+					const pageText = [page.summary?.replace(/\s+/g, ' ').trim(), getPageSeoText(page.content).replace(/\s+/g, ' ').trim()]
+						.filter(text => text != null && text !== '')
+						.join(' ');
+					if (Array.from(pageTitle).length < 3 || Array.from(pageText).length < 40) continue;
+					const pageUrl = `${origin}/@${encodeURIComponent(author.username)}/pages/${encodeURIComponent(page.name)}`;
+					urls.push(`<url><loc>${escapeValue(pageUrl)}</loc><lastmod>${escapeValue(page.updatedAt.toISOString())}</lastmod></url>`);
+				}
+
+				for (const post of galleryPosts) {
+					if (!crawableUserIds.has(post.userId)) continue;
+					const author = indexableUsersById.get(post.userId);
+					if (author == null) continue;
+					const titleLength = Array.from(post.title.trim()).length;
+					const descriptionLength = Array.from(post.description?.trim() ?? '').length;
+					const hasVisibleImage = post.fileIds.some(fileId => galleryImageFileIds.has(fileId));
+					if (titleLength < 3 || (!hasVisibleImage && descriptionLength < 40)) continue;
+					urls.push(`<url><loc>${escapeValue(origin + '/gallery/' + post.id)}</loc><lastmod>${escapeValue(post.updatedAt.toISOString())}</lastmod></url>`);
+				}
+
+				for (const userId of sitemapProfileUserIds) {
+					const user = indexableUsersById.get(userId);
+					if (user == null) continue;
+					urls.push(`<url><loc>${escapeValue(origin + '/@' + encodeURIComponent(user.username))}</loc></url>`);
 				}
 			}
 
@@ -572,7 +1034,7 @@ export class ClientServerService {
 			return await HtmlTemplateService.replyHtml(reply, BasePage({
 				img: this.meta.bannerUrl ?? undefined,
 				title: this.meta.name ?? 'Misskey',
-				desc: this.meta.description ?? undefined,
+				desc: this.meta.description == null ? undefined : htmlToPlainText(this.meta.description),
 				...(await this.htmlTemplateService.getCommonData()),
 				...data,
 			}));
@@ -590,7 +1052,13 @@ export class ClientServerService {
 				requireSigninToViewContents: false,
 			});
 
-			return user && (await this.feedService.packFeed(user));
+			if (user == null) return null;
+
+			if (this.meta.ugcVisibilityForVisitor === 'none' || (this.meta.ugcVisibilityForVisitor === 'local' && user.host != null)) {
+				return null;
+			}
+
+			return await this.feedService.packFeed(user);
 		};
 
 		// Atom
@@ -645,6 +1113,7 @@ export class ClientServerService {
 			const user = await this.usersRepository.findOneBy({
 				usernameLower: username.toLowerCase(),
 				host: host ?? IsNull(),
+				isDeleted: false,
 				isSuspended: false,
 			});
 
@@ -657,11 +1126,17 @@ export class ClientServerService {
 				)
 			) {
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: user.id });
+				const seoNotes = user.host == null &&
+					!profile.noCrawle &&
+					!profile.preventAiLearning &&
+					!user.requireSigninToViewContents &&
+					request.params.sub == null
+					? await this.getUserSeoNotes(user)
+					: [];
 
 				reply.header('Cache-Control', 'public, max-age=15');
 				if (profile.preventAiLearning) {
-					reply.header('X-Robots-Tag', 'noimageai');
-					reply.header('X-Robots-Tag', 'noai');
+					reply.header('X-Robots-Tag', 'noimageai, noai');
 				}
 
 				const _user = await this.userEntityService.pack(user, null, {
@@ -672,6 +1147,7 @@ export class ClientServerService {
 				return await HtmlTemplateService.replyHtml(reply, UserPage({
 					user: _user,
 					profile,
+					seoNotes,
 					sub: request.params.sub,
 					...(await this.htmlTemplateService.getCommonData()),
 					clientCtxJson: htmlSafeJsonStringify({
@@ -681,7 +1157,7 @@ export class ClientServerService {
 			} else {
 				// リモートユーザーなので
 				// モデレータがAPI経由で参照可能にするために404にはしない
-				return await renderBase(reply);
+				return await renderBase(reply, { noindex: true });
 			}
 		});
 
@@ -720,7 +1196,10 @@ export class ClientServerService {
 
 			if (
 				note &&
-				!note.user!.requireSigninToViewContents &&
+				note.user != null &&
+				!note.user.isDeleted &&
+				!note.user.isSuspended &&
+				!note.user.requireSigninToViewContents &&
 				(this.meta.ugcVisibilityForVisitor === 'all' ||
 					(this.meta.ugcVisibilityForVisitor === 'local' && note.userHost == null)
 				)
@@ -729,8 +1208,7 @@ export class ClientServerService {
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: note.userId });
 				reply.header('Cache-Control', 'public, max-age=15');
 				if (profile.preventAiLearning) {
-					reply.header('X-Robots-Tag', 'noimageai');
-					reply.header('X-Robots-Tag', 'noai');
+					reply.header('X-Robots-Tag', 'noimageai, noai');
 				}
 				return await HtmlTemplateService.replyHtml(reply, NotePage({
 					note: _note,
@@ -741,7 +1219,7 @@ export class ClientServerService {
 					}),
 				}));
 			} else {
-				return await renderBase(reply);
+				return await renderBase(reply, { noindex: true });
 			}
 		});
 
@@ -751,34 +1229,33 @@ export class ClientServerService {
 			const user = await this.usersRepository.findOneBy({
 				usernameLower: username.toLowerCase(),
 				host: host ?? IsNull(),
+				isDeleted: false,
+				isSuspended: false,
 			});
 
-			if (user == null) return;
+			if (user == null) return await renderBase(reply, { noindex: true });
 
 			const page = await this.pagesRepository.findOneBy({
 				name: request.params.page,
 				userId: user.id,
 			});
 
-			if (page) {
+			if (page && page.visibility === 'public' && this.meta.ugcVisibilityForVisitor !== 'none' && (this.meta.ugcVisibilityForVisitor === 'all' || user.host == null)) {
 				const _page = await this.pageEntityService.pack(page);
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: page.userId });
-				if (['public'].includes(page.visibility)) {
-					reply.header('Cache-Control', 'public, max-age=15');
-				} else {
-					reply.header('Cache-Control', 'private, max-age=0, must-revalidate');
-				}
+				const indexable = isPageSeoIndexable(_page, profile);
+				reply.header('Cache-Control', 'public, max-age=15');
 				if (profile.preventAiLearning) {
-					reply.header('X-Robots-Tag', 'noimageai');
-					reply.header('X-Robots-Tag', 'noai');
+					reply.header('X-Robots-Tag', 'noimageai, noai');
 				}
 				return await HtmlTemplateService.replyHtml(reply, PagePage({
 					page: _page,
 					profile,
+					clientCtxJson: indexable ? htmlSafeJsonStringify({ page: _page }) : undefined,
 					...(await this.htmlTemplateService.getCommonData()),
 				}));
 			} else {
-				return await renderBase(reply);
+				return await renderBase(reply, { noindex: true });
 			}
 		});
 
@@ -793,8 +1270,7 @@ export class ClientServerService {
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: flash.userId });
 				reply.header('Cache-Control', 'public, max-age=15');
 				if (profile.preventAiLearning) {
-					reply.header('X-Robots-Tag', 'noimageai');
-					reply.header('X-Robots-Tag', 'noai');
+					reply.header('X-Robots-Tag', 'noimageai, noai');
 				}
 				return await HtmlTemplateService.replyHtml(reply, FlashPage({
 					flash: _flash,
@@ -817,8 +1293,7 @@ export class ClientServerService {
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: clip.userId });
 				reply.header('Cache-Control', 'public, max-age=15');
 				if (profile.preventAiLearning) {
-					reply.header('X-Robots-Tag', 'noimageai');
-					reply.header('X-Robots-Tag', 'noai');
+					reply.header('X-Robots-Tag', 'noimageai, noai');
 				}
 				return await HtmlTemplateService.replyHtml(reply, ClipPage({
 					clip: _clip,
@@ -835,23 +1310,40 @@ export class ClientServerService {
 
 		// Gallery post
 		fastify.get<{ Params: { post: string; } }>('/gallery/:post', async (request, reply) => {
-			const post = await this.galleryPostsRepository.findOneBy({ id: request.params.post });
+			const post = await this.galleryPostsRepository.findOne({
+				where: { id: request.params.post },
+				relations: { user: true },
+			});
 
-			if (post) {
+			if (post?.user != null) {
 				const _post = await this.galleryPostEntityService.pack(post);
 				const profile = await this.userProfilesRepository.findOneByOrFail({ userId: post.userId });
+				const hasVisibleImage = (_post.files ?? []).some(file => file.type.startsWith('image/') && !file.isSensitive);
+				const descriptionLength = Array.from(post.description?.trim() ?? '').length;
+				const hasIndexableContent = Array.from(post.title.trim()).length >= 3 && (hasVisibleImage || descriptionLength >= 40);
+				const indexable = this.meta.ugcVisibilityForVisitor !== 'none' &&
+					(this.meta.ugcVisibilityForVisitor === 'all' || post.user.host == null) &&
+					!post.user.isDeleted &&
+					!post.user.isSuspended &&
+					!post.user.requireSigninToViewContents &&
+					!post.isSensitive &&
+					!profile.noCrawle &&
+					hasIndexableContent;
 				reply.header('Cache-Control', 'public, max-age=15');
-				if (profile.preventAiLearning) {
-					reply.header('X-Robots-Tag', 'noimageai');
-					reply.header('X-Robots-Tag', 'noai');
-				}
+				const robotsTags = [
+					...(!indexable ? ['noindex', 'follow'] : []),
+					...(profile.preventAiLearning ? ['noimageai', 'noai'] : []),
+				];
+				if (robotsTags.length > 0) reply.header('X-Robots-Tag', robotsTags.join(', '));
 				return await HtmlTemplateService.replyHtml(reply, GalleryPostPage({
 					galleryPost: _post,
 					profile,
+					indexable,
+					clientCtxJson: indexable ? htmlSafeJsonStringify({ galleryPost: _post }) : undefined,
 					...(await this.htmlTemplateService.getCommonData()),
 				}));
 			} else {
-				return await renderBase(reply);
+				return await renderBase(reply, { noindex: true });
 			}
 		});
 
@@ -912,9 +1404,46 @@ export class ClientServerService {
 		//#endregion
 
 		//#region noindex pages
-		// Tags
-		fastify.get<{ Params: { clip: string; } }>('/tags/:tag', async (request, reply) => {
-			return await renderBase(reply, { noindex: true });
+		// Tag landing pages are indexable only when they contain enough substantial public notes.
+		fastify.get<{ Params: { tag: string; } }>('/tags/:tag', async (request, reply) => {
+			const tag = normalizeTag(request.params.tag.trim());
+			if (tag === '' || Array.from(tag).length > 64) return await renderBase(reply, { noindex: true });
+
+			const seoNotes = await this.getHomepageSeoNotes(tag);
+			const distinctAuthors = new Set(seoNotes.map(note => note.authorUrl));
+			if (seoNotes.length < 3 || distinctAuthors.size < 2) {
+				return await renderBase(reply, { noindex: true });
+			}
+
+			const canonicalUrl = `${this.config.url}/tags/${encodeURIComponent(tag)}`;
+			const title = `#${tag}｜摄影作品与拍摄记录`;
+			const description = `浏览摄影爱好者围绕 #${tag} 发布的原创作品与拍摄说明。`;
+
+			return await renderBase(reply, {
+				title,
+				desc: description,
+				seoCanonicalUrl: canonicalUrl,
+				seoHeading: `#${tag} 摄影作品与拍摄记录`,
+				seoText: description,
+				seoRecentNotes: seoNotes,
+				seoJsonLd: {
+					'@context': 'https://schema.org',
+					'@type': 'CollectionPage',
+					url: canonicalUrl,
+					name: title,
+					description,
+					inLanguage: 'zh-CN',
+					mainEntity: {
+						'@type': 'ItemList',
+						itemListElement: seoNotes.map((note, index) => ({
+							'@type': 'ListItem',
+							position: index + 1,
+							url: note.url,
+							name: note.title,
+						})),
+					},
+				},
+			});
 		});
 
 		// User with Tags
@@ -981,6 +1510,7 @@ export class ClientServerService {
 
 			const clip = await this.clipsRepository.findOneBy({
 				id: request.params.clip,
+				isPublic: true,
 			});
 
 			if (clip == null) return;
@@ -1034,13 +1564,28 @@ export class ClientServerService {
 			let sendHeader = true;
 
 			if (request.headers['origin']) {
-				const originURL = new URL(request.headers['origin']);
-				if (originURL.protocol !== 'https:') { // Clear-Site-Data only supports https
+				try {
+					const originURL = new URL(request.headers['origin']);
+					if (originURL.protocol !== 'https:') { // Clear-Site-Data only supports https
+						sendHeader = false;
+					}
+					if (originURL.host !== configUrl.host) {
+						sendHeader = false;
+					}
+				} catch {
+					// `Origin: null` など
 					sendHeader = false;
 				}
-				if (originURL.host !== configUrl.host) {
-					sendHeader = false;
-				}
+			}
+
+			// このページがサブリソースとして（fetchなど経由で）読み込まれた場合には送出しない
+			const secFetchDest = request.headers['sec-fetch-dest'];
+			if (secFetchDest != null && secFetchDest !== 'document') {
+				sendHeader = false;
+			}
+			const secFetchMode = request.headers['sec-fetch-mode'];
+			if (secFetchMode != null && secFetchMode !== 'navigate') {
+				sendHeader = false;
 			}
 
 			if (sendHeader) {
@@ -1056,9 +1601,112 @@ export class ClientServerService {
 			reply.header('Cache-Control', 'private, max-age=0');
 		});
 
+		// Keep homepage SEO signals in metadata without adding visible fallback content above the app.
+		fastify.get('/', async (_request, reply) => {
+			const title = `${this.meta.name ?? 'CaptRAW 写真部'}｜摄影作品与作品集分享社区`;
+			const description = '面向中文摄影爱好者的原创影像社区，分享摄影作品、整理个人作品集、发布摄影文章，并交流拍摄场景、器材选择与创作过程。';
+
+			return await renderBase(reply, {
+				title,
+				desc: description,
+				seoCanonicalUrl: `${this.config.url}/`,
+				seoJsonLd: {
+					'@context': 'https://schema.org',
+					'@type': 'WebSite',
+					name: this.meta.name ?? 'CaptRAW 写真部',
+					url: `${this.config.url}/`,
+					description,
+					inLanguage: 'zh-CN',
+				},
+			});
+		});
+
+		fastify.get('/about', async (_request, reply) => {
+			const name = this.meta.name ?? 'CaptRAW 写真部';
+			const aboutText = [
+				this.meta.description?.replace(/\s+/g, ' ').trim(),
+				'CaptRAW 写真部面向中文摄影爱好者，提供摄影作品分享、个人作品集整理与拍摄经验交流。',
+			].filter((text): text is string => text != null && text !== '').join('\n\n');
+			const aboutCharacters = Array.from(aboutText);
+			const description = `${aboutCharacters.slice(0, 159).join('')}${aboutCharacters.length > 159 ? '…' : ''}`;
+			const canonicalUrl = `${this.config.url}/about`;
+			const title = `关于 ${name}｜中文摄影作品与作品集社区`;
+
+			return await renderBase(reply, {
+				title,
+				desc: description,
+				seoCanonicalUrl: canonicalUrl,
+				seoHeading: `关于 ${name}`,
+				seoText: aboutText,
+				seoJsonLd: {
+					'@context': 'https://schema.org',
+					'@type': 'AboutPage',
+					url: canonicalUrl,
+					name: title,
+					description,
+					inLanguage: 'zh-CN',
+					isPartOf: {
+						'@type': 'WebSite',
+						name,
+						url: `${this.config.url}/`,
+					},
+				},
+				seoLinks: [{ url: `${this.config.url}/`, label: `返回 ${name} 首页` }],
+			});
+		});
+
+		fastify.get('/gallery', async (_request, reply) => {
+			const seoGalleries = await this.getGallerySeoNotes();
+			const distinctAuthors = new Set(seoGalleries.map(gallery => gallery.authorUrl));
+			if (seoGalleries.length < 3 || distinctAuthors.size < 2) {
+				return await renderBase(reply, { noindex: true });
+			}
+
+			const name = this.meta.name ?? 'CaptRAW 写真部';
+			const canonicalUrl = `${this.config.url}/gallery`;
+			const title = `摄影作品集｜${name}｜中文摄影作品分享`;
+			const description = '浏览中文摄影爱好者整理的原创摄影作品集，查看照片、创作者资料与拍摄说明。';
+
+			return await renderBase(reply, {
+				title,
+				desc: description,
+				seoCanonicalUrl: canonicalUrl,
+				seoHeading: `${name} 摄影作品集`,
+				seoText: description,
+				seoRecentHeading: '近期原创摄影作品集',
+				seoRecentNotes: seoGalleries,
+				seoJsonLd: {
+					'@context': 'https://schema.org',
+					'@type': 'CollectionPage',
+					url: canonicalUrl,
+					name: title,
+					description,
+					inLanguage: 'zh-CN',
+					mainEntity: {
+						'@type': 'ItemList',
+						itemListElement: seoGalleries.map((gallery, index) => ({
+							'@type': 'ListItem',
+							position: index + 1,
+							url: gallery.url,
+							name: gallery.title,
+						})),
+					},
+				},
+			});
+		});
+
 		// Render base html for all requests
 		fastify.get('*', async (request, reply) => {
-			return await renderBase(reply);
+			const pathname = request.url.split('?')[0]?.toLowerCase() ?? '';
+			const pathSegments = pathname.split('/').filter(Boolean);
+			const hasHiddenFileSegment = pathSegments.some(segment => segment.startsWith('.') && segment !== '.well-known');
+			const isInfrastructureProbe = /^\/(?:actuator|proc|sys|dev|etc|var\/log|root|home|run\/secrets|server-status|server-info|cgi-bin|wp-admin|phpmyadmin|model|userfiles)(?:\/|$)/u.test(pathname);
+			const isSensitiveArtifact = /(?:^|\/)(?:env(?:\.[^/]*)?|secrets?(?:\.[^/]*)?|credentials?(?:\.[^/]*)?|amplify_outputs\.json|google-service-account\.json|[^/]+\.(?:php\d*|bak|old|orig|backup|sql|sqlite|db|pem|key|crt|p12|pfx|zip|tar|tgz|gz|7z|log|conf|ini|yml|yaml|toml))(?:$|\/)/u.test(pathname);
+			if (hasHiddenFileSegment || isInfrastructureProbe || isSensitiveArtifact) {
+				return await reply.code(404).type('text/plain').send('Not Found');
+			}
+
+			return await renderBase(reply, { noindex: true });
 		});
 
 		fastify.setErrorHandler<FastifyError>(async (error, request, reply) => {

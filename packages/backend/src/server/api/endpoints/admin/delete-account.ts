@@ -35,10 +35,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const user = await this.usersRepository.findOneByOrFail({ id: ps.userId });
-			if (user.isDeleted) {
-				return;
-			}
 
+			// isDeleted でも再実行を許可する（削除ジョブが途中失敗したまま残った半削除アカウントの後始末を可能にするため）。
+			// DeleteAccountService と削除ジョブは冪等なので、二重実行しても実害はない。
 			await this.deleteAccountService.deleteAccount(user, me);
 		});
 	}

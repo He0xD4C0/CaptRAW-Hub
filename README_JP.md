@@ -1,5 +1,7 @@
 # Misskey — CaptRAW コミュニティエディション
 
+デプロイと環境管理は Docker Compose に統一しました。[コンテナ運用手順](deployment/README.md)を参照してください。旧ホスト起動スクリプトは廃止しました。
+
 [Misskey](https://github.com/misskey-dev/misskey) をベースに、CaptRAW コミュニティ向けにカスタマイズしたディストリビューションです。
 
 *Read this in [English](README.md) | [简体中文](README_ZH-CN.md)*
@@ -55,7 +57,7 @@ brew services start redis
 createdb misskey-dev
 
 # 設定
-cp .config/example.yml .config/default.yml
+cp .config/example.yml .config/prod.yml
 
 # ビルド・マイグレーション
 pnpm build
@@ -65,7 +67,7 @@ pnpm --filter backend migrate
 pnpm dev
 ```
 
-`http://localhost:3000` にアクセスし、`default.yml` の初期セットアップパスワードで管理者アカウントを作成。
+`http://localhost:3000` にアクセスし、`prod.yml` の初期セットアップパスワードで管理者アカウントを作成。
 
 ## 本番デプロイ
 

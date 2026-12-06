@@ -5,7 +5,9 @@
 
 import * as fs from 'node:fs';
 import * as crypto from 'node:crypto';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import * as stream from 'node:stream/promises';
 import { Injectable } from '@nestjs/common';
 import { FSWatcher } from 'chokidar';
@@ -15,13 +17,14 @@ import isSvg from 'is-svg';
 import probeImageSize from 'probe-image-size';
 import { sharpBmp } from '@misskey-dev/sharp-read-bmp';
 import * as blurhash from 'blurhash';
+import promiseLimit from 'promise-limit';
 import { createTempDir } from '@/misc/create-temp.js';
-import { AiService } from '@/core/AiService.js';
+import { SensitiveMediaDetectionService } from '@/core/SensitiveMediaDetectionService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
-import type { PredictionType } from 'nsfwjs';
+import type { Prediction } from '@/core/SensitiveMediaDetectionService.js';
 
 export type FileInfo = {
 	size: number;
@@ -49,12 +52,19 @@ const TYPE_SVG = {
 	ext: 'svg',
 };
 
+const CAMERA_RAW_EXTENSIONS = new Set([
+	'3fr', 'ari', 'arw', 'bay', 'cap', 'cr2', 'cr3', 'crw', 'cs1', 'dc2', 'dcr', 'dng', 'drf', 'eip', 'erf', 'fff',
+	'gpr', 'iiq', 'k25', 'kdc', 'mdc', 'mef', 'mos', 'mrw', 'nef', 'nrw', 'obm', 'orf', 'ori', 'pef', 'ptx', 'pxn',
+	'raf', 'raw', 'rdc', 'rw2', 'rwl', 'sr2', 'srf', 'srw', 'sti', 'x3f',
+]);
+
 @Injectable()
 export class FileInfoService {
 	private logger: Logger;
+	private readonly rawInspectionLimit = promiseLimit<{ mime: string; ext: string } | null>(2);
 
 	constructor(
-		private aiService: AiService,
+		private sensitiveMediaDetectionService: SensitiveMediaDetectionService,
 		private loggerService: LoggerService,
 	) {
 		this.logger = this.loggerService.getLogger('file-info');
@@ -78,23 +88,36 @@ export class FileInfoService {
 
 		let type = await this.detectType(path);
 
-		if (type.mime === TYPE_OCTET_STREAM.mime && opts.fileName != null) {
-			const ext = opts.fileName.split('.').pop();
-			if (ext === 'txt') {
+		if (opts.fileName != null) {
+			const ext = opts.fileName.split('.').pop()?.toLowerCase();
+			if (type.mime === TYPE_OCTET_STREAM.mime && ext === 'txt') {
 				type = {
 					mime: 'text/plain',
 					ext: 'txt',
 				};
-			} else if (ext === 'csv') {
+			} else if (type.mime === TYPE_OCTET_STREAM.mime && ext === 'csv') {
 				type = {
 					mime: 'text/csv',
 					ext: 'csv',
 				};
-			} else if (ext === 'json') {
+			} else if (type.mime === TYPE_OCTET_STREAM.mime && ext === 'json') {
 				type = {
 					mime: 'application/json',
 					ext: 'json',
 				};
+			}
+		}
+
+		// A filename can request inspection, but can never override recognized non-RAW content.
+		const nameExtension = opts.fileName?.split('.').pop()?.toLowerCase();
+		if (type.mime === 'image/tiff' || CAMERA_RAW_EXTENSIONS.has(type.ext ?? '') || CAMERA_RAW_EXTENSIONS.has(nameExtension ?? '')) {
+			const rawContainer = type.mime === TYPE_OCTET_STREAM.mime || type.mime === 'image/tiff' || CAMERA_RAW_EXTENSIONS.has(type.ext ?? '');
+			if (rawContainer && type.mime !== 'application/zip') {
+				const raw = await this.rawInspectionLimit(() => this.inspectRawContent(path)).catch(error => {
+					warnings.push(`RAW content inspection failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+					return null;
+				});
+				if (raw) type = raw;
 			}
 		}
 
@@ -187,12 +210,26 @@ export class FileInfoService {
 		};
 	}
 
+	/** ExifTool reads container metadata; no filename-based RAW promotion or pixel decoding. */
+	@bindThis
+	private async inspectRawContent(path: string): Promise<{ mime: string; ext: string } | null> {
+		const { stdout } = await promisify(execFile)('exiftool', [
+			'-config', '', '-json', '-FileType', '-DNGVersion', '-Error', '-fast2', '--', resolve(path),
+		], { timeout: 5000, killSignal: 'SIGKILL', maxBuffer: 65536, windowsHide: true });
+		const metadata = (JSON.parse(stdout) as { FileType?: string; DNGVersion?: string; Error?: string }[])[0];
+		if (!metadata || metadata.Error) return null;
+		const ext = metadata.DNGVersion ? 'dng' : metadata.FileType?.toLowerCase();
+		// Generic RAW/TIFF and ZIP-based EIP do not establish a camera RAW format.
+		if (!ext || ext === 'raw' || ext === 'eip' || !CAMERA_RAW_EXTENSIONS.has(ext)) return null;
+		return { mime: 'application/x-camera-raw', ext };
+	}
+
 	@bindThis
 	private async detectSensitivity(source: string, mime: string, sensitiveThreshold: number, sensitiveThresholdForPorn: number, analyzeVideo: boolean): Promise<[sensitive: boolean, porn: boolean]> {
 		let sensitive = false;
 		let porn = false;
 
-		function judgePrediction(result: readonly PredictionType[]): [sensitive: boolean, porn: boolean] {
+		function judgePrediction(result: readonly Prediction[]): [sensitive: boolean, porn: boolean] {
 			let sensitive = false;
 			let porn = false;
 
@@ -248,7 +285,8 @@ export class FileInfoService {
 					.format('image2')
 					.output(join(outDir, '%d.png'))
 					.outputOptions(['-vsync', '0']); // 可変フレームレートにすることで穴埋めをさせない
-				const results: ReturnType<typeof judgePrediction>[] = [];
+				// 判定対象フレームを選定して正規化済みバッファとして集め、外部サービスへまとめて送る。
+				const frameBuffers: Buffer[] = [];
 				let frameIndex = 0;
 				let targetIndex = 0;
 				let nextIndex = 1;
@@ -260,22 +298,26 @@ export class FileInfoService {
 						}
 						targetIndex = nextIndex;
 						nextIndex += index; // fibonacci sequence によってフレーム数制限を掛ける
-						const result = await this.aiService.detectSensitive(path);
-						if (result) {
-							results.push(judgePrediction(result));
-						}
+						frameBuffers.push(await fs.promises.readFile(path));
 					} finally {
 						fs.promises.unlink(path);
 					}
 				}
-				sensitive = results.filter(x => x[0]).length >= Math.ceil(results.length * sensitiveThreshold);
-				porn = results.filter(x => x[1]).length >= Math.ceil(results.length * sensitiveThresholdForPorn);
+				const predictions = await this.sensitiveMediaDetectionService.detectSensitiveMany(frameBuffers);
+				const results = predictions.filter((x): x is Prediction[] => x != null).map(x => judgePrediction(x));
+				// 判定に成功したフレームが 0 件のとき（接続先未設定・通信失敗等）は、
+				// Math.ceil(0) との比較が 0 >= 0 で真になり全動画がセンシティブ扱いになってしまうため、
+				// 1 件以上判定できたときのみ集約する（失敗時は非センシティブ扱い: misskey-dev/misskey#16804）。
+				if (results.length > 0) {
+					sensitive = results.filter(x => x[0]).length >= Math.ceil(results.length * sensitiveThreshold);
+					porn = results.filter(x => x[1]).length >= Math.ceil(results.length * sensitiveThresholdForPorn);
+				}
 			} finally {
 				disposeOutDir();
 			}
 		} else if (isMimeImage(mime, 'sharp-convertible-image-with-bmp')) {
 			/*
-			 * tfjs-node は限られた画像形式しか受け付けないため、sharp で PNG に変換する
+			 * 判定サービス側のデコーダは限られた画像形式しか受け付けないため、sharp で PNG に変換する
 			 * せっかくなので内部処理で使われる最大サイズの299x299に事前にリサイズする
 			 */
 			const png = await (await sharpBmp(source, mime))
@@ -286,7 +328,7 @@ export class FileInfoService {
 				.flatten({ background: { r: 119, g: 119, b: 119 } }) // 透過部分を18%グレーで塗りつぶす
 				.png()
 				.toBuffer();
-			const result = await this.aiService.detectSensitive(png);
+			const result = await this.sensitiveMediaDetectionService.detectSensitive(png);
 			if (result) {
 				[sensitive, porn] = judgePrediction(result);
 			}

@@ -1,0 +1,100 @@
+name: ${STACK_NAME}
+services:
+  postgres:
+    mem_limit: 512m
+    cpus: 1
+    shm_size: 128m
+    image: postgres@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+    restart: unless-stopped
+    env_file:
+      - ./database.env
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U misskey -d misskey
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: &ref_0
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '5'
+  redis:
+    mem_limit: 256m
+    cpus: 0.5
+    image: redis@sha256:2838d5524559494f6f1cd66e97e76b200d64a633a8614200620755ed395daf32
+    restart: unless-stopped
+    command:
+      - redis-server
+      - '--aclfile'
+      - /usr/local/etc/redis/users.acl
+      - '--appendonly'
+      - 'yes'
+      - '--maxmemory-policy'
+      - noeviction
+    volumes:
+      - ./redis:/data
+      - ./config/redis/users.acl:/usr/local/etc/redis/users.acl:ro
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *ref_0
+  app:
+    mem_limit: 1g
+    cpus: 2
+    image: ${APP_IMAGE:?Set the tested app image ID}
+    pull_policy: never
+    restart: unless-stopped
+    command:
+      - pnpm
+      - start
+    environment:
+      NODE_ENV: production
+      MISSKEY_CONFIG_YML: prod.yml
+    volumes:
+      - ./config/prod.yml:/misskey/.config/prod.yml:ro
+      - ./files:/misskey/files
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    logging: *ref_0
+  gateway:
+    image: ${GATEWAY_IMAGE}
+    restart: unless-stopped
+    mem_limit: 64m
+    cpus: 0.5
+    ports:
+      - ${APP_BIND_IP:-127.0.0.1}:${APP_PORT}:8080
+    volumes:
+      - ./config/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - default
+      - ingress
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - '-q'
+        - '--spider'
+        - http://127.0.0.1:8080/healthz
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *ref_0
+networks:
+  default:
+    internal: ${INTERNAL_NETWORK}
+  ingress: {}

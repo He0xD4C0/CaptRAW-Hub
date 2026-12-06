@@ -35,6 +35,7 @@ import { onActivated, onMounted, onUnmounted, provide, watch, ref, computed } fr
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import type { PageMetadata } from '@/page.js';
 import { i18n } from '@/i18n.js';
+import { iAmAdmin } from '@/i.js';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { instance } from '@/instance.js';
@@ -151,7 +152,12 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.jobQueue,
 		to: '/admin/job-queue',
 		active: currentPage.value?.route.name === 'jobQueue',
-	}, {
+	}, ...(iAmAdmin ? [{
+		icon: 'ti ti-database-export',
+		text: i18n.ts._backups.title,
+		to: '/admin/backups',
+		active: currentPage.value?.route.name === 'backups',
+	}] : []), {
 		icon: 'ti ti-cloud',
 		text: i18n.ts.files,
 		to: '/admin/files',

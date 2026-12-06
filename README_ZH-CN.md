@@ -1,5 +1,7 @@
 # Misskey — CaptRAW 社区版
 
+部署与环境管理现统一采用 Docker Compose；请以 [容器部署说明](deployment/README.md) 为准，旧宿主机启动与端口清理脚本已移除。
+
 基于 [Misskey](https://github.com/misskey-dev/misskey) 定制，针对 CaptRAW 社区的使用场景进行了优化。
 
 *其他语言：[English](README.md) | [日本語](README_JP.md)*
@@ -55,7 +57,7 @@ brew services start redis
 createdb misskey-dev
 
 # 配置
-cp .config/example.yml .config/default.yml
+cp .config/example.yml .config/prod.yml
 
 # 构建与迁移
 pnpm build
@@ -65,7 +67,7 @@ pnpm --filter backend migrate
 pnpm dev
 ```
 
-访问 `http://localhost:3000`，使用 `default.yml` 中的初始化密码创建管理员账户。
+访问 `http://localhost:3000`，使用 `prod.yml` 中的初始化密码创建管理员账户。
 
 ## 生产部署
 

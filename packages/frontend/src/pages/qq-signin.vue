@@ -34,32 +34,30 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<FormSection>
 				<template #label>{{ i18n.ts._qqSignin.registerNew }}</template>
-				<div class="_gaps_m">
-					<MkInput v-model="registerUsername" type="text" pattern="^[a-zA-Z0-9_]{1,20}$" :spellcheck="false" autocomplete="username" required>
-						<template #prefix>@</template>
-						<template #label>{{ i18n.ts.username }}</template>
-					</MkInput>
-					<MkSwitch v-model="useQQProfile">
-						{{ i18n.ts._qqSignin.useQQProfile }}
-					</MkSwitch>
-					<MkButton primary gradate rounded large @click="submitRegister">
-						<i class="ti ti-user-plus"></i> {{ i18n.ts._qqSignin.registerSubmit }}
-					</MkButton>
-				</div>
+				<MkButton v-if="appReturnUrl" type="a" :href="appReturnUrl" primary>{{ i18n.ts.continue }}</MkButton>
+				<MkInfo v-else-if="emailPending">{{ i18n.ts.verificationEmailSent }}</MkInfo>
+				<template v-else-if="metaReady">
+					<XServerRules v-if="!acceptedRules" @done="acceptedRules = true" @cancel="backToHome"/>
+					<div v-else class="_gaps_m">
+						<MkSwitch v-model="useQQProfile" :disabled="busy">{{ i18n.ts._qqSignin.useQQProfile }}</MkSwitch>
+						<XSignup :acceptedRules="acceptedRules" :qqTicket="ticket" :client="signupClient" :useQQProfile="useQQProfile" :initialUsername="username" @signup="finishSignup" @busyChanged="busy = $event" @signupEmailPending="emailPending = true"/>
+					</div>
+				</template>
+				<template v-else><MkLoading v-if="!metaFailed"/><MkButton v-else @click="loadMeta">{{ i18n.ts.retry }}</MkButton></template>
 			</FormSection>
 
-			<FormSection>
+			<FormSection v-if="!emailPending && !appReturnUrl">
 				<template #label>{{ i18n.ts._qqSignin.bindExisting }}</template>
 				<div class="_gaps_m">
-					<MkInput v-model="bindUsername" type="text" :spellcheck="false" autocomplete="username" required>
+					<MkInput v-model="bindUsername" :disabled="busy" type="text" :spellcheck="false" autocomplete="username" required>
 						<template #prefix>@</template>
 						<template #label>{{ i18n.ts.username }}</template>
 					</MkInput>
-					<MkInput v-model="bindPassword" type="password" autocomplete="current-password" required>
+					<MkInput v-model="bindPassword" :disabled="busy" type="password" autocomplete="current-password" required>
 						<template #prefix><i class="ti ti-lock"></i></template>
 						<template #label>{{ i18n.ts.password }}</template>
 					</MkInput>
-					<MkButton primary rounded large @click="submitBind">
+					<MkButton primary rounded large :disabled="busy" @click="submitBind">
 						<i class="ti ti-link"></i> {{ i18n.ts._qqSignin.bindSubmit }}
 					</MkButton>
 				</div>
@@ -69,12 +67,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<!-- Native POST forms: the backend answers with a 302 that must be a
 	top-level navigation (App Links deep links only fire that way). -->
-	<form ref="registerForm" method="post" action="/api/qq/callback" hidden>
-		<input type="hidden" name="ticket" :value="ticket">
-		<input type="hidden" name="action" value="register">
-		<input type="hidden" name="username" value="">
-		<input type="hidden" name="useQQProfile" value="">
-	</form>
 	<form ref="bindForm" method="post" action="/api/qq/callback" hidden>
 		<input type="hidden" name="ticket" :value="ticket">
 		<input type="hidden" name="action" value="bind">
@@ -86,6 +78,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
+import type * as Misskey from 'misskey-js';
 import MkInput from '@/components/MkInput.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkSwitch from '@/components/MkSwitch.vue';
@@ -94,6 +87,10 @@ import FormSection from '@/components/form/section.vue';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { mainRouter } from '@/router.js';
+import XSignup from '@/components/MkSignupDialog.form.vue';
+import XServerRules from '@/components/MkSignupDialog.rules.vue';
+import { fetchInstance } from '@/instance.js';
+import { login } from '@/accounts.js';
 
 const props = withDefaults(defineProps<{
 	ticket?: string;
@@ -101,18 +98,25 @@ const props = withDefaults(defineProps<{
 	avatar?: string;
 	error?: string;
 	username?: string;
+	client?: string;
 }>(), {
 	ticket: undefined,
 	nickname: undefined,
 	avatar: undefined,
 	error: undefined,
 	username: undefined,
+	client: undefined,
 });
 
-const registerForm = useTemplateRef('registerForm');
 const bindForm = useTemplateRef('bindForm');
 
-const registerUsername = ref('');
+const acceptedRules = ref(false);
+const emailPending = ref(false);
+const busy = ref(false);
+const appReturnUrl = ref<string | null>(null);
+const metaReady = ref(false);
+const metaFailed = ref(false);
+const signupClient = computed(() => props.client === 'android' ? 'android' : 'web');
 const useQQProfile = ref(true);
 const bindUsername = ref('');
 const bindPassword = ref('');
@@ -120,29 +124,39 @@ const bindPassword = ref('');
 const hasTicket = computed(() => !!props.ticket);
 const errorMessage = computed(() => props.error ?? '');
 
-onMounted(() => {
-	registerUsername.value = props.username ?? '';
-});
+async function loadMeta() {
+	metaFailed.value = false;
+	try { await fetchInstance(true); metaReady.value = true; } catch { metaFailed.value = true; }
+}
+
+onMounted(loadMeta);
 
 function backToHome() {
 	mainRouter.push('/');
 }
 
-function submitRegister() {
-	const form = registerForm.value;
-	if (form == null) return;
-	const inputs = form.elements;
-	(inputs.namedItem('username') as HTMLInputElement).value = registerUsername.value;
-	(inputs.namedItem('useQQProfile') as HTMLInputElement).value = useQQProfile.value ? 'on' : '';
-	form.submit();
+async function finishSignup(result: Misskey.entities.SignupResponse) {
+	if (signupClient.value === 'android') {
+		appReturnUrl.value = `captraw://qq-callback?token=${encodeURIComponent(result.token)}&id=${encodeURIComponent(result.id)}`;
+		window.location.assign(appReturnUrl.value);
+		return;
+	}
+	if (window.opener) {
+		window.opener.postMessage({ type: 'qq-login', id: result.id, token: result.token }, window.location.origin);
+		window.close();
+		return;
+	}
+	await login(result.token, '/');
 }
 
 function submitBind() {
+	if (busy.value) return;
 	const form = bindForm.value;
 	if (form == null) return;
 	const inputs = form.elements;
 	(inputs.namedItem('username') as HTMLInputElement).value = bindUsername.value;
 	(inputs.namedItem('password') as HTMLInputElement).value = bindPassword.value;
+	busy.value = true;
 	form.submit();
 }
 

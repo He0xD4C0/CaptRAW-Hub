@@ -1,0 +1,8 @@
+{
+  "tokenFile": "/secrets/runner-token",
+  "jobsDir": "/jobs",
+  "appRoot": "/misskey",
+  "id": "aid",
+  "publicUrl": "http://localhost:3001",
+  "networkRestricted": true
+}

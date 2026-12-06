@@ -76,7 +76,7 @@ These are not waived by upstream skill execution, prior knowledge, or memory con
 
 ### CaptRAW Fork-Specific Rules
 
-17. **Do not add Docker / Dev Container / Kubernetes Chart files** (this project does not support Docker).
+17. **Use Docker Compose for CaptRAW deployment; keep production, development and rehearsal projects, networks, secrets and data isolated. Do not add Kubernetes charts.**
 18. **Do not manually edit any locale YAML other than `locales/ja-JP.yml` and `locales/zh-CN.yml`.**
 19. **If a phone-number-required registration flow is enabled, maintain consistency of dependent UI / API.**
 20. **Record OIDC / SMS feature changes in CHANGELOG.md.**
@@ -108,117 +108,21 @@ Use the most specific command first; widen to full-build if needed.
 | Migration diff check (pending DDL) | `pnpm --filter backend check-migrations` |
 | `misskey-js` regeneration (required after API changes) | `pnpm build-misskey-js-with-types` |
 | Full build | `pnpm build` |
-| Dev build (isolated, outputs to `built-dev/`) | `pnpm dev:build` |
 | Dev server (backend + frontend watch, HMR) | `pnpm dev` |
-| Dev server (built mode, like production) | `pnpm dev:start` |
 
-**Note:** Backend tests (`test` / `test:e2e` / `test:fed`) require `.config/test.yml`. Create it with `ncp .github/misskey/test.yml .config/test.yml` (or `cp .github/misskey/test.yml .config/test.yml`) before running. Each test script internally calls `cross-env NODE_ENV=test pnpm compile-config`, so no separate compile-config step is needed once the file exists.
+**Note:** Backend tests (`test` / `test:e2e` / `test:fed`) require `.config/test.yml`. Create it with `ncp .github/misskey/test.yml .config/test.yml` (or `cp .github/misskey/test.yml .config/test.yml`) before running. Configuration YAML is loaded at runtime; no separate compile-config step is required.
 
-### Production Deployment Commands
+## CaptRAW Container Operations
 
-CaptRAW uses a build-once / run-production workflow. Use `pnpm prod:*` commands (not `pnpm dev`) for production management.
+The authoritative deployment guide is [deployment/README.md](deployment/README.md). The deployment root is C:\Service\CaptRAW; source, production, development, rehearsal and backup/data are colocated there.
 
-| Purpose | Command |
-| --- | --- |
-| Production build | `pnpm prod:build` |
-| Start production server (detached) | `pnpm prod:start` |
-| Stop production server | `pnpm prod:stop` |
-| Stop → Build → Start (single-command deploy) | `pnpm prod:restart` |
-| Deploy (alias for restart) | `pnpm prod:deploy` |
-| Check running status | `pnpm prod:status` |
-| View last 80 lines of logs | `pnpm prod:logs` |
-| Open live log viewer in a separate window | `pnpm prod:logs-window` |
-| Self-daemon (auto-restart on crash + health check) | `pnpm prod:supervisor` |
+Use node scripts/stack.mjs <production|development|rehearsal> <infrastructure|migrate|start|stop|status|logs|backup>. Every command fixes both the Compose project and its configuration path. stop affects only the selected environment's gateway and app. Never use global port cleanup or Docker prune for this project.
 
-**Operational workflow:**
-1. After code changes → `pnpm prod:restart` (stop · build · start in one command).
-2. Recommended for production → `pnpm prod:supervisor` (auto-restart master on death, exponential backoff, health checks).
-3. Log monitoring → `pnpm prod:logs-window` (real-time tail in a separate window).
-4. Status check → `pnpm prod:status`.
-5. Stop → `pnpm prod:stop`.
-
-**Note:** `pnpm dev` and `pnpm dev:start` now use separate infrastructure (port 3000, DB 5432, Redis 6379, output `built-dev/`) — they **can** run alongside the production server (port 2999, DB 5433, Redis 6380, output `built/`) without conflict.
-
-### Development Build Commands (Isolated)
-
-Dev builds output to `built-dev/` (controlled by `MISSKEY_BUILD_DIR=built-dev`), keeping production `built/` untouched.
-
-| Purpose | Command |
-| --- | --- |
-| Full dev build (one-shot, minified) | `pnpm dev:build` |
-| Start dev server (detached, built mode) | `pnpm dev:start` |
-| Stop dev server | `pnpm dev:stop` |
-| Stop → Build → Start | `pnpm dev:restart` |
-| Check dev server status | `pnpm dev:status` |
-| View last 80 lines of dev logs | `pnpm dev:logs` |
-| Compile dev config only | `cross-env NODE_ENV=development pnpm compile-config` |
-| Run migrations on dev DB | `cross-env NODE_ENV=development pnpm migrate` |
-| Start dev Docker containers | `docker compose -f docker-compose.dev.yml up -d` |
-| Stop dev Docker containers | `docker compose -f docker-compose.dev.yml down` |
-
-**How it works:** The `MISSKEY_BUILD_DIR` env var selects the output directory (`built` vs `built-dev`). The build itself runs in production mode (minified, no debug code). At runtime, `NODE_ENV=development` enables `http://` support and verbose logging. The config file `.config/dev.yml` is auto-selected by `compile-config` when `NODE_ENV=development`.
-
----
-
-## Dev Environment: HMR Mode & Port Management
-
-`pnpm dev` starts the Vite HMR dev servers (frontend 5173, frontend-embed 5174) and backend watch mode (rolldown `--watch`). All output goes to `built-dev/` — production `built/` is never touched.
-
-For a production-like dev experience without HMR, use `pnpm dev:build && pnpm dev:start` instead.
-
-### Dev Script Reference
-
-| Purpose | Command |
-| --- | --- |
-| HMR dev mode (watch + hot reload) | `pnpm dev` |
-| Production-like dev build + start | `pnpm dev:build && pnpm dev:start` |
-| Release Vite ports (5173, 5174) | `pnpm kill:ports` |
-| Release Vite + backend ports | `pnpm kill:ports:all` |
-| Release ports + restart HMR dev | `pnpm restart` |
-| Nodemon auto-restart on crash | `pnpm dev:safe` |
-| Custom port | `node scripts/kill-port.mjs 8080 9090` |
-
-### Git Hook (Husky)
-
-`.husky/post-commit` runs `node scripts/kill-port.mjs` after every `git commit`, cleaning up residual processes on ports 5173/5174. Restart manually with `pnpm dev` or `pnpm restart` afterward.
-
-### Implementation Details
-
-- `scripts/kill-port.mjs`: cross-platform script supporting Windows (PowerShell `Get-NetTCPConnection` + `taskkill`) and Unix (`lsof` + `kill -9`). SPDX header included.
-- Husky 9.1.7 installed as a root devDependency. `core.hooksPath` is `.husky/_`.
-- `packages/frontend/vite.config.ts` has `strictPort: true` and `port: 5173`. Port conflicts are reported immediately as errors.
-
----
-
-## Production Environment: Auto-Deploy
-
-Scripts for building, migrating, and restarting after code sync are provided.
-
-### Deploy Script Reference
-
-| Purpose | Command |
-| --- | --- |
-| Full deploy (pull + build + migrate + restart) | `pnpm deploy` |
-| Dry run (show steps without executing) | `pnpm deploy:dry` |
-| Skip git pull | `pnpm deploy -- --skip-pull` |
-| Skip build | `pnpm deploy -- --skip-build` |
-| Linux shell version (for cron) | `bash scripts/update-and-restart.sh` |
-
-### Environment Variables
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `MISSKEY_SERVICE_PORT` | `3000` | Backend port |
-| `MISSKEY_LOG_FILE` | `./misskey.log` | Service log file path |
-| `GIT_BRANCH` | current branch | Branch to pull |
-| `SKIP_BUILD` | (unset) | Set to `1` to skip build |
-| `MISSKEY_BUILD_DIR` | `built` | Build output directory (`built-dev` for dev, `built` for prod) |
-| `NODE_ENV` | (unset) | `development` → `built-dev/` fallback + dev.yml selection + http:// support |
-| `MISSKEY_CONFIG_YML` | (unset) | Override config YAML filename in `.config/` |
-
-### Implementation Details
-
-- `scripts/deploy.mjs`: Node.js cross-platform script. Runs `git fetch` + `git reset --hard origin/<branch>` for code sync, then `pnpm install` → `pnpm build` → `pnpm migrate` → port cleanup → `pnpm start` (detached). SPDX header included.
-- `scripts/update-and-restart.sh`: Linux bash version. Lightweight script suitable for cron or systemd `ExecStartPost`. SPDX header included.
-- Deploy scripts check for `.config/default.yml` before proceeding; abort safely if missing.
-- `--dry-run` mode displays each step (git pull / build / migrate / restart) without executing.
+- Production ingress: EasyTier 10.126.126.168:2999, preserving the remote Nginx upstream. Development: localhost:3000; rehearsal: localhost:3001.
+- App containers run an explicitly pinned local image ID; production never mounts source. Migrations run explicitly before app startup, against the selected database only.
+- PostgreSQL17 and Redis8 data, credentials and networks are independent per environment. Database and Redis ports are not published. Development/rehearsal app networks are internal; an Nginx gateway exposes only HTTP/WebSocket ingress.
+- Configurations and secrets remain outside source and Git. The source .config directory is for isolated tests, not production. Never copy production third-party credentials into development.
+- The backup-manager service owns the new15-minute schedule, persistent queue and resticprofile lock. CLI and Admin GUI use its same API. Keep production and development repositories separate. Local snapshots use the configured tiered retention (7 days full, 30 daily and 12 monthly by default) and always retain the newest managed snapshot; failed plaintext checkpoints expire after 14 days only when a newer managed snapshot exists. Cleanup pauses when the newest managed snapshot is more than 24 hours old. Legacy SQL/checkpoints and the old backup service were explicitly retired by the user on2026-10-24; do not recreate them. Real R2/offsite verification is still incomplete and must remain visible. Never start the legacy Windows backup task or host daemon. See deployment/RECOVERY.md for recovery without the GUI.
+- No old production stack or upgrade rollback copies remain after the authorized cleanup. Disaster recovery uses retained daily snapshots and the current release via deployment/RECOVERY.md; never overwrite new writes with a stale snapshot.
+- Run resource-intensive validation serially. The frontend typecheck needs a 2560MB Node heap; do not run broad builds/tests concurrently with production without adequate isolation and resource limits.
+- Old host supervisors, deploy/reset scripts, post-commit port cleanup and duplicate Compose files were removed. Do not recreate their commands.

@@ -6,7 +6,7 @@
 import { defineAsyncComponent } from 'vue';
 import type { AsyncComponentLoader } from 'vue';
 import type { RouteDef } from '@/lib/nirax.js';
-import { $i, iAmModerator } from '@/i.js';
+import { $i, iAmAdmin, iAmModerator } from '@/i.js';
 import MkLoading from '@/pages/_loading_.vue';
 import MkError from '@/pages/_error_.vue';
 import PageTimeline from '@/pages/timeline.vue';
@@ -205,6 +205,11 @@ export const ROUTE_DEF = [{
 }, {
 	path: '/qq-signin',
 	component: page(() => import('@/pages/qq-signin.vue')),
+	query: { ticket: 'ticket', nickname: 'nickname', avatar: 'avatar', error: 'error', username: 'username', client: 'client' },
+}, {
+	path: '/signup/captcha',
+	component: page(() => import('@/pages/signup-captcha.vue')),
+	query: { nonce: 'nonce' },
 }, {
 	path: '/verify-email/:code',
 	component: page(() => import('@/pages/verify-email.vue')),
@@ -417,6 +422,10 @@ export const ROUTE_DEF = [{
 		path: '/job-queue',
 		name: 'jobQueue',
 		component: page(() => import('@/pages/admin/job-queue.vue')),
+	}, {
+		path: '/backups',
+		name: 'backups',
+		component: iAmAdmin ? page(() => import('@/pages/admin/backups.vue')) : page(() => import('@/pages/not-found.vue')),
 	}, {
 		path: '/files',
 		name: 'files',

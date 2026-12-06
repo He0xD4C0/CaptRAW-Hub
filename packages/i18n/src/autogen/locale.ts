@@ -657,6 +657,10 @@ export interface Locale extends ILocale {
      */
     "selectAntenna": string;
     /**
+     * クリップを選択
+     */
+    "selectClip": string;
+    /**
      * アンテナを編集
      */
     "editAntenna": string;
@@ -1440,6 +1444,10 @@ export interface Locale extends ILocale {
      * このフォルダは空でないため、削除できません。
      */
     "hasChildFilesOrFolders": string;
+    /**
+     * このフォルダは既定アップロード先に指定されています。削除すると、既定アップロード先は解除され、ファイルはルートにアップロードされます。
+     */
+    "uploadFolderDeletionConfirm": string;
     /**
      * URLをコピー
      */
@@ -2496,6 +2504,14 @@ export interface Locale extends ILocale {
      * リモートユーザー情報の更新
      */
     "updateRemoteUser": string;
+    /**
+     * 二要素認証を解除
+     */
+    "unsetMfa": string;
+    /**
+     * 二要素認証を解除しますか？
+     */
+    "unsetMfaConfirm": string;
     /**
      * アイコンを解除
      */
@@ -4073,6 +4089,10 @@ export interface Locale extends ILocale {
      */
     "cannotUploadBecauseUnallowedFileType": string;
     /**
+     * アップロード先のフォルダが見つかりません。既定アップロード先の設定を確認してください。
+     */
+    "cannotUploadBecauseNoSuchFolder": string;
+    /**
      * ベータ
      */
     "beta": string;
@@ -4172,6 +4192,10 @@ export interface Locale extends ILocale {
      * 読み込めません
      */
     "cannotLoad": string;
+    /**
+     * プレビューできません
+     */
+    "cannotPreview": string;
     /**
      * プロフィール表示回数
      */
@@ -5205,6 +5229,15 @@ export interface Locale extends ILocale {
      */
     "keepOriginalFilenameDescription": string;
     /**
+     * センシティブなメディアは選択できません
+     */
+    "cannotSelectSensitiveMedia": string;
+    /**
+     * 自分でセンシティブ設定を行っていないのにこのエラーが出ている場合、自動判定によりセンシティブなメディアとされている可能性があります。
+     * サーバーの規則に照らして不要な場合は、ファイルのセンシティブ設定を解除してもう一度お試しください。
+     */
+    "cannotSelectSensitiveMediaDescription": string;
+    /**
      * 説明文はありません
      */
     "noDescription": string;
@@ -5465,14 +5498,6 @@ export interface Locale extends ILocale {
      */
     "directMessage_short": string;
     /**
-     * 旧設定情報を移行
-     */
-    "migrateOldSettings": string;
-    /**
-     * 通常これは自動で行われていますが、何らかの理由により上手く移行されなかった場合は手動で移行処理をトリガーできます。現在の設定情報は上書きされます。
-     */
-    "migrateOldSettings_description": string;
-    /**
      * 圧縮
      */
     "compress": string;
@@ -5492,10 +5517,6 @@ export interface Locale extends ILocale {
      * 埋め込み
      */
     "embed": string;
-    /**
-     * 設定を移行しています。しばらくお待ちください... (後ほど、設定→その他→旧設定情報を移行 で手動で移行することもできます)
-     */
-    "settingsMigrating": string;
     /**
      * 読み取り専用
      */
@@ -5703,6 +5724,18 @@ export interface Locale extends ILocale {
      * 先頭に追加
      */
     "prepend": string;
+    /**
+     * サムネイルの表示を制限するURL
+     */
+    "urlPreviewSensitiveList": string;
+    /**
+     * スペースで区切るとAND指定になり、改行で区切るとOR指定になります。スラッシュで囲むと正規表現になります。一致した場合、サムネイルが表示されなくなります。
+     */
+    "urlPreviewSensitiveListDescription": string;
+    /**
+     * ピクセルアート拡大モード
+     */
+    "pixelatedZoom": string;
     "_imageEditing": {
         "_vars": {
             /**
@@ -6325,6 +6358,14 @@ export interface Locale extends ILocale {
          * 連携の解除に失敗しました: {x}
          */
         "qqUnlinkFailed": ParameterizedString<"x">;
+        /**
+         * URLプレビューの埋め込みプレイヤーを自動再生
+         */
+        "autoplayEmbededPlayerOfUrlPreview": string;
+        /**
+         * URLプレビューを自動展開
+         */
+        "expandUrlPreviewAutomatically": string;
         "_chat": {
             /**
              * 送信者の名前を表示
@@ -6399,6 +6440,64 @@ export interface Locale extends ILocale {
          * 設定の強制バックアップ
          */
         "forceBackup": string;
+    };
+    "_followApproval": {
+        /**
+         * フォロー承認
+         */
+        "groupTitle": string;
+        /**
+         * すべてのフォローが承認制になるため、期間による設定は適用されません。フォローの承認制を解除すると、以下の設定が再び適用されます。
+         */
+        "inactiveDescription": string;
+        /**
+         * 新しいアカウントからのフォローを承認制にする
+         */
+        "title": string;
+        /**
+         * フォローを承認制にしている場合や、新しいアカウントからのフォローを保留する場合にも、あなたがフォローしている相手は自動承認します。
+         */
+        "autoAcceptDescription": string;
+        /**
+         * 指定した期間が経過していない相手からのフォローを、フォローリクエストとして保留します。既存のフォロワーには影響しません。フォローしている相手の自動承認が有効な場合、その相手は自動承認されます。
+         */
+        "description": string;
+        /**
+         * ローカルユーザーからのフォロー
+         */
+        "local": string;
+        /**
+         * このサーバーでのアカウント作成からの期間で判定します。
+         */
+        "localDescription": string;
+        /**
+         * リモートユーザーからのフォロー
+         */
+        "remote": string;
+        /**
+         * 相手のサーバーでの作成日時ではなく、このサーバーが初めてそのアカウントを認識してからの期間で判定します。
+         */
+        "remoteDescription": string;
+        /**
+         * 既定値を使う（現在は無効）
+         */
+        "useDefault": string;
+        /**
+         * 期間を指定する
+         */
+        "custom": string;
+        /**
+         * 承認が必要な期間
+         */
+        "period": string;
+        /**
+         * 単位
+         */
+        "unit": string;
+        /**
+         * 期間が正しくありません。1秒以上の期間を、指定できる範囲内で入力してください。
+         */
+        "invalidPeriod": string;
     };
     "_accountSettings": {
         /**
@@ -6514,6 +6613,20 @@ export interface Locale extends ILocale {
         };
     };
     "_oidc": {
+        "_scopes": {
+            /**
+             * アカウントの識別子を取得する
+             */
+            "openid": string;
+            /**
+             * ユーザー名、表示名、アバターを取得する
+             */
+            "profile": string;
+            /**
+             * メールアドレスと確認状態を取得する
+             */
+            "email": string;
+        };
         /**
          * OpenID Connect エンドポイントを有効にします (/.well-known/openid-configuration, /oauth/jwks, /oauth/userinfo)
          */
@@ -6654,6 +6767,18 @@ export interface Locale extends ILocale {
          * 有効にすると、このお知らせを既読にする際に確認ダイアログが表示されます。また、一括既読操作の対象になりません。
          */
         "needConfirmationToReadDescription": string;
+        /**
+         * 自動アーカイブ日時
+         */
+        "autoArchiveAt": string;
+        /**
+         * 指定した日時を過ぎると、このお知らせは自動的にアーカイブされます。空欄の場合は自動的にアーカイブされません。
+         */
+        "autoArchiveAtDescription": string;
+        /**
+         * 自動アーカイブ日時には現在より後の日時を指定してください。
+         */
+        "autoArchiveAtMustBeInFuture": string;
         /**
          * お知らせを終了
          */
@@ -8524,6 +8649,42 @@ export interface Locale extends ILocale {
          * 静止画に加えて動画も解析するようにします。サーバーの負荷が少し増えます。
          */
         "analyzeVideosDescription": string;
+        /**
+         * センシティブメディアの判定は外部サービス (sensitive-detector) に分離されました。この機能を利用するには、別途サイドカーサービスをセットアップし、下記の接続先を設定する必要があります。接続先が未設定の場合、判定は行われません (非センシティブ扱い)。
+         */
+        "externalServiceInfo": string;
+        /**
+         * 判定サービスの接続先URL
+         */
+        "apiUrl": string;
+        /**
+         * sensitive-detector サービスのベースURL (例: http://localhost:3009)。プライベートネットワーク上のサービスに接続する場合は、設定ファイルの allowedPrivateNetworks で接続先ネットワークを許可してください。プロキシを使用している場合は、proxyBypassHosts も設定してください。空欄の場合、センシティブ判定は行われません。
+         */
+        "apiUrlDescription": string;
+        /**
+         * APIキー
+         */
+        "apiKey": string;
+        /**
+         * 判定サービス側で認証 (Bearerトークン) を設定している場合に入力します。設定していない場合は空欄のままにしてください。
+         */
+        "apiKeyDescription": string;
+        /**
+         * タイムアウト (ミリ秒)
+         */
+        "timeout": string;
+        /**
+         * 判定リクエスト1回あたりのタイムアウト時間です。
+         */
+        "timeoutDescription": string;
+        /**
+         * 1リクエストあたりの最大画像数
+         */
+        "maxImagesPerRequest": string;
+        /**
+         * 動画など複数フレームを判定する際、1回のリクエストにまとめて送る画像の最大枚数です。これを超える分は分割して順次送信されます。sensitive-detector 側の maxParts 設定（デフォルト: 10）を超えないように設定してください。超えた場合、そのチャンクは全件非センシティブ扱いとなります。
+         */
+        "maxImagesPerRequestDescription": string;
     };
     "_emailUnavailable": {
         /**
@@ -9713,6 +9874,10 @@ export interface Locale extends ILocale {
          */
         "write:admin:suspend-user": string;
         /**
+         * ユーザーの二要素認証を解除する
+         */
+        "write:admin:unset-mfa": string;
+        /**
          * ユーザーのアバターを削除する
          */
         "write:admin:unset-user-avatar": string;
@@ -10471,6 +10636,10 @@ export interface Locale extends ILocale {
              * あなたが書くのを待っています...
              */
             "f": string;
+            /**
+             * 写真を投稿するときは、被写体・撮影シーンや光・機材や設定・撮影意図などを添えると、作品が伝わりやすくなります。画像メニューから個別の説明も追加できます。公開してよい事実だけを記載してください。
+             */
+            "photo": string;
         };
     };
     "_profile": {
@@ -11344,6 +11513,10 @@ export interface Locale extends ILocale {
              */
             "channel": string;
             /**
+             * クリップ
+             */
+            "clip": string;
+            /**
              * メンション
              */
             "mentions": string;
@@ -11682,6 +11855,10 @@ export interface Locale extends ILocale {
          * アイコンデコレーションを削除
          */
         "deleteAvatarDecoration": string;
+        /**
+         * ユーザーの二要素認証を解除
+         */
+        "unsetMfa": string;
         /**
          * ユーザーのアイコンを解除
          */
@@ -13685,5 +13862,681 @@ export interface Locale extends ILocale {
          * 電話番号は E.164 国際形式に従います
          */
         "phoneBindingSetupRequirementsE164": string;
+    };
+    "_backups": {
+        /**
+         * バックアップと復元リハーサル
+         */
+        "title": string;
+        /**
+         * この環境のデータベース、Redis、ファイル、メディア、実行バージョンをまとめて管理します。5秒ごとに更新し、バックアップ、整合性検査、復元リハーサルの結果を別々に記録します。
+         */
+        "description": string;
+        /**
+         * 今すぐバックアップ
+         */
+        "run": string;
+        /**
+         * 概要
+         */
+        "overview": string;
+        /**
+         * 環境
+         */
+        "environment": string;
+        /**
+         * 最近作成したバックアップ
+         */
+        "lastSuccess": string;
+        /**
+         * 次回の自動バックアップ
+         */
+        "nextAt": string;
+        /**
+         * 記録なし
+         */
+        "never": string;
+        /**
+         * 予定なし
+         */
+        "notScheduled": string;
+        /**
+         * 作成済みでも不足がある場合があります。タスクの結果と検証記録を確認してください。
+         */
+        "lastSuccessHint": string;
+        /**
+         * 準備状況
+         */
+        "readiness": string;
+        /**
+         * ローカルリポジトリ
+         */
+        "local": string;
+        /**
+         * 遠隔リポジトリ
+         */
+        "remote": string;
+        /**
+         * オブジェクトストレージのメディア
+         */
+        "media": string;
+        /**
+         * 隔離リハーサルサービス
+         */
+        "runner": string;
+        /**
+         * ソースと実行イメージ
+         */
+        "release": string;
+        /**
+         * 準備完了
+         */
+        "ready": string;
+        /**
+         * 未準備 / 未検証
+         */
+        "notReady": string;
+        /**
+         * 設定済み
+         */
+        "configured": string;
+        /**
+         * 未設定
+         */
+        "notConfigured": string;
+        /**
+         * 完全
+         */
+        "complete": string;
+        /**
+         * 不完全
+         */
+        "incomplete": string;
+        /**
+         * 合格
+         */
+        "passed": string;
+        /**
+         * 不合格
+         */
+        "failed": string;
+        /**
+         * 遠隔リポジトリは準備できていません。設定後にバックアップまたは整合性検査を実行し、結果を確認してください。
+         */
+        "remoteNotReady": string;
+        /**
+         * メディアのコピーまたは実行バージョンの資料が不足しており、完全に復元できる状態ではありません。設定と検証を完了してください。
+         */
+        "incompleteWarning": string;
+        /**
+         * 実行中のタスク
+         */
+        "activeJob": string;
+        /**
+         * 進捗
+         */
+        "progress": string;
+        /**
+         * 自動バックアップと保持設定
+         */
+        "schedule": string;
+        /**
+         * 自動バックアップを有効にする
+         */
+        "scheduleEnabled": string;
+        /**
+         * 間隔（15～1440分）
+         */
+        "intervalMinutes": string;
+        /**
+         * ローカルのスナップショットをすべて保持します。この画面では既存のバックアップや移行チェックポイントを削除しません。
+         */
+        "localKeepAll": string;
+        /**
+         * 自動クリーンアップを有効にする
+         */
+        "cleanupEnabled": string;
+        /**
+         * ローカルスナップショットの保持方針
+         */
+        "localRetention": string;
+        /**
+         * 階層保持
+         */
+        "tiered": string;
+        /**
+         * 直近をすべて保持する日数（1～30）
+         */
+        "localFullDays": string;
+        /**
+         * 日次版を保持する日数（7～3650）
+         */
+        "localDailyDays": string;
+        /**
+         * 月次版を保持する月数（1～120）
+         */
+        "localMonthlyMonths": string;
+        /**
+         * 失敗チェックポイントの保持日数（1～365）
+         */
+        "failedCheckpointDays": string;
+        /**
+         * より新しい管理対象スナップショットがあり、期限を過ぎた場合だけ削除します。
+         */
+        "failedCheckpointHint": string;
+        /**
+         * 自動クリーンアップは期限切れスナップショットを完全に削除します。最新の1件は常に保持し、直近24時間に管理対象スナップショットがない場合は停止します。遠隔リポジトリが未準備の場合、ローカル削除分の遠隔コピーはありません。
+         */
+        "localRetentionWarning": string;
+        /**
+         * 期限切れプレビューを更新
+         */
+        "refreshCleanupPreview": string;
+        /**
+         * 期限切れファイルを今すぐ削除
+         */
+        "runCleanup": string;
+        /**
+         * 期限切れクリーンアップのプレビュー
+         */
+        "cleanupPreview": string;
+        /**
+         * 現在、期限切れの項目はありません。
+         */
+        "cleanupNothing": string;
+        /**
+         * 保持予定スナップショット
+         */
+        "keepSnapshots": string;
+        /**
+         * 削除予定スナップショット
+         */
+        "deleteSnapshots": string;
+        /**
+         * 削除予定の失敗チェックポイント
+         */
+        "deleteCheckpoints": string;
+        /**
+         * 削除済みスナップショット / 候補
+         */
+        "cleanupRemovedSnapshots": string;
+        /**
+         * 削除済みチェックポイント / 候補
+         */
+        "cleanupRemovedCheckpoints": string;
+        /**
+         * 期限切れのスナップショット {snapshots} 件と失敗チェックポイント {checkpoints} 件を完全に削除します。最新スナップショットは保持され、操作は元に戻せません。
+         */
+        "cleanupConfirmation": ParameterizedString<"snapshots" | "checkpoints">;
+        /**
+         * 最近の自動クリーンアップ
+         */
+        "lastCleanup": string;
+        /**
+         * 次回の自動クリーンアップ
+         */
+        "nextCleanup": string;
+        /**
+         * 遠隔スナップショットの保持方針
+         */
+        "remoteRetention": string;
+        /**
+         * すべて保持
+         */
+        "keepAll": string;
+        /**
+         * 日数で保持
+         */
+        "byDays": string;
+        /**
+         * 遠隔の保持日数（7～3650日）
+         */
+        "remoteDays": string;
+        /**
+         * 次回以降の遠隔バックアップ時に期限を過ぎたスナップショットを削除します。復元に必要な期間を確認してください。
+         */
+        "retentionWarning": string;
+        /**
+         * 遠隔バックアップ先を設定
+         */
+        "remoteSetup": string;
+        /**
+         * 専用バケットと専用キーを使ってください。認証情報と暗号化パスワードは保存後に表示しません。パスワードは別の安全な場所に保管してください。既存リポジトリには元のパスワードが必要です。
+         */
+        "remoteSetupHint": string;
+        /**
+         * S3 / R2 エンドポイント
+         */
+        "endpoint": string;
+        /**
+         * HTTPSのオリジンのみ指定してください。バケット、パス、クエリ、認証情報は含めません。
+         */
+        "endpointHint": string;
+        /**
+         * バケット
+         */
+        "bucket": string;
+        /**
+         * リージョン（R2は通常 auto）
+         */
+        "region": string;
+        /**
+         * プレフィックス
+         */
+        "prefix": string;
+        /**
+         * Access Key ID（書き込み専用）
+         */
+        "accessKey": string;
+        /**
+         * Secret Access Key（書き込み専用）
+         */
+        "secretKey": string;
+        /**
+         * リポジトリの暗号化パスワード
+         */
+        "repositoryPassword": string;
+        /**
+         * 16文字以上。サービスとは別の安全な場所に保管してください。
+         */
+        "passwordHint": string;
+        /**
+         * 新しい空のリポジトリを初期化
+         */
+        "initialize": string;
+        /**
+         * 新規作成する空の保存先に限り有効にしてください。既存リポジトリへの接続では無効にします。
+         */
+        "initializeHint": string;
+        /**
+         * メディアの読み取り専用ソースを設定
+         */
+        "mediaSetup": string;
+        /**
+         * アプリのメディアバケットに対し、列挙・読み取り（List / Get）のみ可能な専用キーを作成してください。アプリの書き込みキーを転用せず、バックアップ先とは別のバケットを使ってください。保存後は認証情報を消去し、再表示しません。
+         */
+        "mediaSetupHint": string;
+        /**
+         * List / Get のみ許可する専用キーであり、書き込み・削除権限がないことを確認しました
+         */
+        "readOnlyConfirmation": string;
+        /**
+         * スナップショット
+         */
+        "snapshots": string;
+        /**
+         * 操作するリポジトリ
+         */
+        "repository": string;
+        /**
+         * リポジトリ全体を検査
+         */
+        "checkRepository": string;
+        /**
+         * このリポジトリには管理対象のスナップショットがありません。
+         */
+        "noSnapshots": string;
+        /**
+         * コピー済み
+         */
+        "copied": string;
+        /**
+         * 未コピー
+         */
+        "notCopied": string;
+        /**
+         * 最近の整合性検査
+         */
+        "checkedAt": string;
+        /**
+         * 最近の復元リハーサル
+         */
+        "rehearsedAt": string;
+        /**
+         * スナップショットを検査
+         */
+        "checkSnapshot": string;
+        /**
+         * 暗号化エクスポート
+         */
+        "export": string;
+        /**
+         * 隔離環境で復元リハーサル
+         */
+        "rehearse": string;
+        /**
+         * アカウント {users} · ノート {notes} · ファイル記録 {files} · マイグレーション {migrations}
+         */
+        "counts": ParameterizedString<"users" | "notes" | "files" | "migrations">;
+        /**
+         * タスク履歴
+         */
+        "history": string;
+        /**
+         * タスクはありません。
+         */
+        "noJobs": string;
+        /**
+         * OIDC署名キー
+         */
+        "oidcKey": string;
+        /**
+         * アプリの稼働検査
+         */
+        "appHealth": string;
+        /**
+         * リハーサルサイトを開く
+         */
+        "openRehearsal": string;
+        /**
+         * リハーサル環境は期限切れです。再実行してください。
+         */
+        "rehearsalExpired": string;
+        /**
+         * リハーサル環境の期限
+         */
+        "rehearsalExpires": string;
+        /**
+         * 暗号化された独立リポジトリアーカイブ
+         */
+        "encrypted": string;
+        /**
+         * ダウンロード期限
+         */
+        "exportExpires": string;
+        /**
+         * エクスポートは期限切れか利用できません。再作成してください。
+         */
+        "exportExpired": string;
+        /**
+         * 従来のバックアップ（読み取り専用）
+         */
+        "legacy": string;
+        /**
+         * 従来のファイルを一覧表示します。削除や復元操作は提供しません。既存バックアップと移行チェックポイントは保持します。
+         */
+        "legacyHint": string;
+        /**
+         * バックアップ操作を完了できませんでした
+         */
+        "operationFailed": string;
+        /**
+         * エクスポートの暗号化パスワード
+         */
+        "exportPassword": string;
+        /**
+         * 独立した暗号化resticリポジトリのアーカイブを作成します。16文字以上のパスワードを別途保管してください。復号にはresticが必要です。ダウンロードには再認証が必要で、リンクは90秒間・1回限り有効です。
+         */
+        "exportHint": string;
+        /**
+         * パスワードを再入力
+         */
+        "confirmPassword": string;
+        /**
+         * パスワードが一致しません。
+         */
+        "passwordMismatch": string;
+        /**
+         * 選択したスナップショットを固定の隔離リハーサル環境へ復元しますか？アカウント、ノート、ファイル、署名キー、アプリ起動を検証します。本番への上書き復元は提供しません。リハーサル環境は期限後に削除します。
+         */
+        "rehearseHint": string;
+        "_environments": {
+            /**
+             * 本番
+             */
+            "production": string;
+            /**
+             * 開発
+             */
+            "development": string;
+            /**
+             * リハーサル
+             */
+            "rehearsal": string;
+        };
+        "_kinds": {
+            /**
+             * バックアップ
+             */
+            "backup": string;
+            /**
+             * 整合性検査
+             */
+            "check": string;
+            /**
+             * 暗号化エクスポート
+             */
+            "export": string;
+            /**
+             * 復元リハーサル
+             */
+            "restore-rehearsal": string;
+            /**
+             * 期限切れクリーンアップ
+             */
+            "cleanup": string;
+        };
+        "_states": {
+            /**
+             * 待機中
+             */
+            "queued": string;
+            /**
+             * 実行中
+             */
+            "running": string;
+            /**
+             * 成功
+             */
+            "succeeded": string;
+            /**
+             * 一部完了・不足あり
+             */
+            "partial": string;
+            /**
+             * 失敗
+             */
+            "failed": string;
+            /**
+             * 中断
+             */
+            "interrupted": string;
+        };
+        "_stages": {
+            /**
+             * 待機中
+             */
+            "queued": string;
+            /**
+             * PostgreSQLを保存
+             */
+            "postgres": string;
+            /**
+             * Redisを保存
+             */
+            "redis": string;
+            /**
+             * ファイルを収集
+             */
+            "files": string;
+            /**
+             * メディアをコピー
+             */
+            "media": string;
+            /**
+             * ローカルへ保存
+             */
+            "local": string;
+            /**
+             * 遠隔へコピー
+             */
+            "remote": string;
+            /**
+             * リポジトリを検査
+             */
+            "repository-check": string;
+            /**
+             * 復元ファイルを検証
+             */
+            "restore-check": string;
+            /**
+             * 暗号化エクスポートを作成
+             */
+            "encrypted-export": string;
+            /**
+             * 隔離環境を準備
+             */
+            "rehearsal-prepare": string;
+            /**
+             * 隔離環境で検証
+             */
+            "rehearsal-running": string;
+            /**
+             * 期限切れ項目を計算
+             */
+            "retention-preview": string;
+            /**
+             * 期限切れスナップショットを削除
+             */
+            "snapshot-prune": string;
+            /**
+             * 失敗チェックポイントを削除
+             */
+            "failed-checkpoint-cleanup": string;
+            /**
+             * 処理終了
+             */
+            "complete": string;
+        };
+        "_errors": {
+            /**
+             * バックアップ管理サービスは未設定です。
+             */
+            "NOT_CONFIGURED": string;
+            /**
+             * バックアップ管理サービスに接続できません。
+             */
+            "SERVICE_UNAVAILABLE": string;
+            /**
+             * サービスの設定が無効です。
+             */
+            "INVALID_CONFIGURATION": string;
+            /**
+             * ローカルリポジトリの準備ができていません。
+             */
+            "NOT_READY": string;
+            /**
+             * 遠隔リポジトリは未設定です。
+             */
+            "REMOTE_NOT_CONFIGURED": string;
+            /**
+             * 遠隔リポジトリは未検証です。
+             */
+            "NOT_VERIFIED": string;
+            /**
+             * 別のタスクを実行中です。後で再試行してください。
+             */
+            "BUSY": string;
+            /**
+             * 認証に失敗しました。本人のパスワードと有効な認証コードを再入力してください。
+             */
+            "REAUTHENTICATION_REQUIRED": string;
+            /**
+             * 二要素認証コードまたはバックアップコードを入力してください。
+             */
+            "TWO_FACTOR_REQUIRED": string;
+            /**
+             * 設定の形式や値が正しくありません。
+             */
+            "INVALID_SETTINGS": string;
+            /**
+             * メディアとバックアップには異なるバケットが必要です。
+             */
+            "BUCKET_NOT_INDEPENDENT": string;
+            /**
+             * 空でないリポジトリは初期化できません。
+             */
+            "REPOSITORY_NOT_EMPTY": string;
+            /**
+             * 操作の確認が必要です。
+             */
+            "CONFIRMATION_REQUIRED": string;
+            /**
+             * 管理対象のスナップショットが見つかりません。一覧を更新してください。
+             */
+            "UNKNOWN_SNAPSHOT": string;
+            /**
+             * 選択したローカルスナップショットは保持期間により削除されました。
+             */
+            "LOCAL_SNAPSHOT_MISSING": string;
+            /**
+             * 遠隔にコピーされていないスナップショットです。
+             */
+            "REMOTE_SNAPSHOT_MISSING": string;
+            /**
+             * 16文字以上のパスワードが必要です。
+             */
+            "EXPORT_PASSWORD_REQUIRED": string;
+            /**
+             * エクスポートは期限切れです。再作成してください。
+             */
+            "EXPORT_EXPIRED": string;
+            /**
+             * 隔離リハーサルサービスは未設定です。
+             */
+            "RUNNER_NOT_CONFIGURED": string;
+            /**
+             * 隔離リハーサルサービスを利用できません。
+             */
+            "RUNNER_UNAVAILABLE": string;
+            /**
+             * 復元リハーサルの検証に失敗しました。ログを確認してください。
+             */
+            "REHEARSAL_FAILED": string;
+            /**
+             * 復元リハーサルがタイムアウトしました。
+             */
+            "REHEARSAL_TIMEOUT": string;
+            /**
+             * スナップショットのマニフェストが環境と一致しません。
+             */
+            "INVALID_MANIFEST": string;
+            /**
+             * 自動クリーンアップは無効です。
+             */
+            "CLEANUP_DISABLED": string;
+            /**
+             * 管理対象のローカルスナップショットがないため、クリーンアップを停止しました。
+             */
+            "NO_LOCAL_SNAPSHOT": string;
+            /**
+             * 直近24時間に新しい管理対象スナップショットがないため、クリーンアップを停止しました。
+             */
+            "STALE_LOCAL_SNAPSHOT": string;
+            /**
+             * 失敗チェックポイントに安全でないファイル種別があるためスキップしました。
+             */
+            "UNSAFE_CHECKPOINT": string;
+            /**
+             * 失敗チェックポイントはまだ保持期限内です。
+             */
+            "CHECKPOINT_NOT_OLD_ENOUGH": string;
+            /**
+             * 失敗チェックポイントより新しい管理対象スナップショットがありません。
+             */
+            "NEWER_SNAPSHOT_REQUIRED": string;
+            /**
+             * タスクに失敗しました。ログを確認してください。
+             */
+            "OPERATION_FAILED": string;
+            /**
+             * 管理者の個人セッションが必要です。
+             */
+            "PERMISSION_DENIED": string;
+            /**
+             * セッションが無効です。再ログインしてください。
+             */
+            "AUTHENTICATION_FAILED": string;
+        };
     };
 }

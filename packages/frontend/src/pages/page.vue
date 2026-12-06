@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							/>
 						</div>
 						<div :class="$style.pageBannerTitle" class="_gaps_s">
-							<h1>{{ page.title || page.name }}</h1>
+							<h1 data-seo-page-heading>{{ page.title || page.name }}</h1>
 							<div :class="$style.pageBannerTitleSub">
 								<div v-if="page.user" :class="$style.pageBannerTitleUser">
 									<MkAvatar :user="page.user" :class="$style.avatar" indicator link preview/> <MkA :to="`/@${username}`"><MkUserName :user="page.user" :nowrap="false"/></MkA>
@@ -123,6 +123,7 @@ import { useRouter } from '@/router.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { Paginator } from '@/utility/paginator.js';
+import { serverContext, assertServerContext } from '@/server-context.js';
 
 const router = useRouter();
 
@@ -131,7 +132,8 @@ const props = defineProps<{
 	username: string;
 }>();
 
-const page = ref<Misskey.entities.Page | null>(null);
+const CTX_PAGE = !$i && assertServerContext(serverContext, 'page') ? serverContext.page : null;
+const page = ref<Misskey.entities.Page | null>(CTX_PAGE);
 const error = ref<any>(null);
 const otherPostsPaginator = markRaw(new Paginator('users/pages', {
 	limit: 6,
@@ -142,6 +144,11 @@ const otherPostsPaginator = markRaw(new Paginator('users/pages', {
 const path = computed(() => props.username + '/' + props.pageName);
 
 function fetchPage() {
+	if (CTX_PAGE?.name === props.pageName && CTX_PAGE.user.username.toLowerCase() === props.username.toLowerCase()) {
+		page.value = CTX_PAGE;
+		return;
+	}
+
 	page.value = null;
 	misskeyApi('pages/show', {
 		name: props.pageName,

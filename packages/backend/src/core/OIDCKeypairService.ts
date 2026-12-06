@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { Inject, Injectable } from '@nestjs/common';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
 import { generateKeyPair, exportSPKI, exportPKCS8 } from 'jose';
 import { bindThis } from '@/decorators.js';
 import type { Config } from '@/config.js';
@@ -24,12 +24,12 @@ export interface OIDCStoredKey {
 	kid: string;
 	privateKeyPem: string;
 	publicKeyPem: string;
-	createdAt: number;   // epoch seconds
-	expiresAt: number;   // epoch seconds (createdAt + 90 days)
+	createdAt: number; // epoch seconds
+	expiresAt: number; // epoch seconds (createdAt + 90 days)
 }
 
 const ROTATION_INTERVAL = 30 * 24 * 60 * 60; // 30 days in seconds
-const KEY_LIFETIME = 90 * 24 * 60 * 60;       // 90 days in seconds
+const KEY_LIFETIME = 90 * 24 * 60 * 60; // 90 days in seconds
 
 @Injectable()
 export class OIDCKeypairService {

@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { IsNull } from 'typeorm';
 import vary from 'vary';
 import fastifyAccepts from '@fastify/accepts';
+import { permissions as kinds } from 'misskey-js';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta, UsersRepository } from '@/models/_.js';
 import type { Config } from '@/config.js';
@@ -15,10 +16,9 @@ import type { MiUser } from '@/models/User.js';
 import * as Acct from '@/misc/acct.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
-import { permissions as kinds } from 'misskey-js';
+import { OIDCKeypairService } from '@/core/OIDCKeypairService.js';
 import { NodeinfoServerService } from './NodeinfoServerService.js';
 import { OAuth2ProviderService } from './oauth/OAuth2ProviderService.js';
-import { OIDCKeypairService } from '@/core/OIDCKeypairService.js';
 import type { FindOptionsWhere } from 'typeorm';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 
@@ -168,10 +168,10 @@ export class WellKnownServerService {
 			};
 		});
 
-		/* TODO
-fastify.get('/.well-known/change-password', async (request, reply) => {
-});
-*/
+		fastify.get('/.well-known/change-password', async (request, reply) => {
+			const redirectUri = new URL('/settings/security', this.config.url);
+			reply.redirect(redirectUri.toString(), 302);
+		});
 
 		fastify.get<{ Querystring: { resource: string } }>(webFingerPath, async (request, reply) => {
 			if (this.meta.federation === 'none') {

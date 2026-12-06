@@ -28,6 +28,7 @@ export interface IDTokenPayload {
 }
 
 export interface IDTokenOptions {
+	scopes?: readonly string[];
 	nonce?: string;
 	authTime?: number;
 	expiresIn?: number;
@@ -45,6 +46,25 @@ export class OIDCTokenService {
 		private oidcKeypairService: OIDCKeypairService,
 	) {}
 
+	/** Claims shared by UserInfo and ID tokens, restricted to the actual grant. */
+	@bindThis
+	public async getUserClaims(user: MiUser | MiLocalUser, scopes: readonly string[]): Promise<Partial<IDTokenPayload> & { sub: string }> {
+		const claims: Partial<IDTokenPayload> & { sub: string } = { sub: user.id };
+		if (scopes.includes('profile')) {
+			claims.preferred_username = user.username;
+			if (user.name) claims.name = user.name;
+			if (user.avatarUrl) claims.picture = user.avatarUrl;
+		}
+		if (scopes.includes('email')) {
+			const profile = await this.userProfilesRepository.findOneBy({ userId: user.id });
+			if (profile?.email) {
+				claims.email = profile.email;
+				claims.email_verified = profile.emailVerified ?? false;
+			}
+		}
+		return claims;
+	}
+
 	@bindThis
 	public async generateIdToken(
 		user: MiUser | MiLocalUser,
@@ -55,22 +75,14 @@ export class OIDCTokenService {
 		const now = Math.floor(Date.now() / 1000);
 		const expiresIn = options?.expiresIn ?? 3600; // 1 hour default
 
-		// Fetch user profile for email information
-		const userProfile = await this.userProfilesRepository.findOneBy({ userId: user.id });
-
 		// Prepare JWT claims
 		const payload: IDTokenPayload = {
-			sub: user.id,
+			...await this.getUserClaims(user, options?.scopes ?? []),
 			aud: clientId,
 			iss: this.config.url,
 			iat: now,
 			exp: now + expiresIn,
 			auth_time: options?.authTime ?? now,
-			preferred_username: user.username,
-			name: user.name ?? undefined,
-			picture: user.avatarUrl ?? undefined,
-			email: userProfile?.email ?? undefined,
-			email_verified: userProfile?.emailVerified ?? false,
 		};
 
 		// Include nonce if provided (OIDC spec: required when nonce was sent in auth request)
@@ -109,7 +121,7 @@ export class OIDCTokenService {
 		expires_in: number;
 		scope: string;
 	}> {
-		const idToken = await this.generateIdToken(user, clientId, options);
+		const idToken = await this.generateIdToken(user, clientId, { ...options, scopes: scope });
 
 		return {
 			access_token: accessToken,

@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		v-if="isThumbnailAvailable && prefer.s.enableHighQualityImagePlaceholders"
 		:hash="file.blurhash"
 		:src="file.thumbnailUrl"
-		:alt="file.name"
+		:alt="file.comment || file.name"
 		:title="file.name"
 		:class="$style.thumbnail"
 		:cover="fit !== 'contain'"
@@ -24,7 +24,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<img
 		v-else-if="isThumbnailAvailable && file.thumbnailUrl != null"
 		:src="file.thumbnailUrl"
-		:alt="file.name"
+		:alt="file.comment || file.name"
 		:title="file.name"
 		:class="$style.thumbnail"
 		:style="{ objectFit: fit }"

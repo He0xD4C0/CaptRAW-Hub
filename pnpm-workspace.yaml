@@ -1,5 +1,6 @@
 packages:
   - packages/backend
+  - packages/backup-manager
   - packages/frontend-shared
   - packages/frontend
   - packages/frontend-builder
@@ -11,16 +12,16 @@ packages:
   - packages/misskey-js/generator
   - packages/misskey-reversi
   - packages/misskey-bubble-game
+  - packages-private/*
 allowBuilds:
   '@nestjs/core': true
   '@parcel/watcher': true
   '@sentry/profiling-node': true
   '@sentry-internal/node-cpu-profiler': true
-  '@tensorflow/tfjs-node': true
+  '@sentry/node-cpu-profiler': true
   bufferutil: true
   canvas: true
   core-js: true
-  cypress: true
   esbuild: true
   msgpackr-extract: true
   msw: true
@@ -32,6 +33,8 @@ allowBuilds:
   vue-demi: true
   exifreader: false
   '@alicloud/openapi-core': true
+  protobufjs: false
+  pnpm: true
 minimumReleaseAge: 10080 # delay 7days to mitigate supply-chain attack
 minimumReleaseAgeExclude:
   - '@misskey-dev/*'
@@ -52,20 +55,16 @@ minimumReleaseAgeExclude:
   - slacc-linux-x64-musl
   - slacc-win32-arm64-msvc
   - slacc-win32-x64-msvc
-  - '@typescript/native-preview*'
-  - pnpm
-  - esbuild # 脆弱性対応。そのうち消す
-  - '@esbuild/*' # 脆弱性対応。そのうち消す
-  - js-yaml # 脆弱性対応。そのうち消す
-  - vite # 脆弱性対応。そのうち消す
-  - form-data # 脆弱性対応。そのうち消す
-  - tar
+  - '@nestjs/common@12.4.2'
+  - '@nestjs/core@12.4.2'
+  - '@nestjs/testing@12.4.2'
 overrides:
   '@aiscript-dev/aiscript-languageserver': '-'
   chokidar: 5.0.0
   lodash: 4.18.1
-  # remove when vite is updated to versions with rolldown > 1.1.0
-  vite>rolldown: "~1.1.0"
+  undici@^7: 7.30.1
+  undici@^6: 6.29.1
+  '@tabler/icons-webfont>sharp': '-'
 engineStrict: true
 saveExact: true
 shellEmulator: true

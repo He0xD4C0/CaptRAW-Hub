@@ -503,6 +503,14 @@ export const packedMeDetailedOnlySchema = {
 			type: 'boolean',
 			nullable: false, optional: false,
 		},
+		followApprovalLocalSeconds: {
+			type: 'number',
+			nullable: true, optional: false,
+		},
+		followApprovalRemoteSeconds: {
+			type: 'number',
+			nullable: true, optional: false,
+		},
 		noCrawle: {
 			type: 'boolean',
 			nullable: false, optional: false,
@@ -671,6 +679,14 @@ export const packedMeDetailedOnlySchema = {
 			default: false,
 		},
 		//#region secrets
+		phone: {
+			type: 'string',
+			nullable: true, optional: true,
+		},
+		phoneVerified: {
+			type: 'boolean',
+			nullable: false, optional: true,
+		},
 		email: {
 			type: 'string',
 			nullable: true, optional: true,

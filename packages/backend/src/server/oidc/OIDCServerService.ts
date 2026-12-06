@@ -7,9 +7,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { bindThis } from '@/decorators.js';
 import { OIDCKeypairService } from '@/core/OIDCKeypairService.js';
+import { OIDCTokenService } from '@/core/OIDCTokenService.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
-import type { AccessTokensRepository, UsersRepository, UserProfilesRepository } from '@/models/_.js';
+import type { AccessTokensRepository, UsersRepository } from '@/models/_.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import Logger from '@/logger.js';
 
@@ -27,8 +28,7 @@ export class OIDCServerService {
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
-		@Inject(DI.userProfilesRepository)
-		private userProfilesRepository: UserProfilesRepository,
+		private oidcTokenService: OIDCTokenService,
 
 		private oidcKeypairService: OIDCKeypairService,
 		loggerService: LoggerService,
@@ -78,7 +78,7 @@ export class OIDCServerService {
 		// Find the access token in database
 		const accessToken = await this.accessTokensRepository.findOneBy({ token });
 		if (!accessToken) {
-			this.logger.warn(`Invalid token used for userinfo: ${token}`);
+			this.logger.warn('Invalid token used for userinfo');
 			reply.code(401);
 			return {
 				error: 'invalid_token',
@@ -88,7 +88,7 @@ export class OIDCServerService {
 
 		// Check that the token has the 'openid' scope (OIDC requirement)
 		if (!accessToken.permission.includes('openid')) {
-			this.logger.warn(`Token without openid scope used for userinfo: ${token}`);
+			this.logger.warn('Token without openid scope used for userinfo');
 			reply.code(403);
 			return {
 				error: 'insufficient_scope',
@@ -107,27 +107,7 @@ export class OIDCServerService {
 			};
 		}
 
-		// Fetch user profile for email information
-		const userProfile = await this.userProfilesRepository.findOneBy({ userId: user.id });
-
-		// Build userinfo response according to OIDC spec
-		const userinfo: Record<string, unknown> = {
-			sub: user.id,
-		};
-
-		// Only include claims that are within the token's scope
-		if (accessToken.permission.includes('profile')) {
-			userinfo.preferred_username = user.username;
-			if (user.name) userinfo.name = user.name;
-			if (user.avatarUrl) userinfo.picture = user.avatarUrl;
-		}
-
-		if (accessToken.permission.includes('email')) {
-			if (userProfile?.email) {
-				userinfo.email = userProfile.email;
-				userinfo.email_verified = userProfile.emailVerified ?? false;
-			}
-		}
+		const userinfo = await this.oidcTokenService.getUserClaims(user, accessToken.permission);
 
 		reply.header('Content-Type', 'application/json');
 		reply.header('Cache-Control', 'no-store');

@@ -10,12 +10,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<Transition :name="prefer.s.animation ? 'fade' : ''" mode="out-in">
 				<div v-if="post" class="rkxwuolj">
 					<div class="files">
-						<div v-for="file in post.files" :key="file.id" class="file">
-							<img :src="file.url"/>
+						<div v-for="(file, index) in post.files" :key="file.id" class="file">
+							<img :src="file.url" :alt="file.comment || post.description || `${post.title} 摄影作品 ${index + 1}`" loading="lazy"/>
 						</div>
 					</div>
 					<div class="body">
-						<div class="title">{{ post.title }}</div>
+						<h1 class="title" data-seo-page-heading>{{ post.title }}</h1>
 						<div class="description"><Mfm v-if="post.description != null" :text="post.description"/></div>
 						<div class="info">
 							<i class="ti ti-clock"></i> <MkTime :time="post.createdAt" mode="detail"/>
@@ -81,6 +81,7 @@ import { isSupportShare } from '@/utility/navigator.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
 import { useRouter } from '@/router.js';
 import { Paginator } from '@/utility/paginator.js';
+import { serverContext, assertServerContext } from '@/server-context.js';
 
 const router = useRouter();
 
@@ -88,7 +89,8 @@ const props = defineProps<{
 	postId: string;
 }>();
 
-const post = ref<Misskey.entities.GalleryPost | null>(null);
+const CTX_GALLERY_POST = !$i && assertServerContext(serverContext, 'galleryPost') ? serverContext.galleryPost : null;
+const post = ref<Misskey.entities.GalleryPost | null>(CTX_GALLERY_POST);
 const error = ref<any>(null);
 const otherPostsPaginator = markRaw(new Paginator('users/gallery/posts', {
 	limit: 6,
@@ -98,6 +100,11 @@ const otherPostsPaginator = markRaw(new Paginator('users/gallery/posts', {
 }));
 
 function fetchPost() {
+	if (CTX_GALLERY_POST?.id === props.postId) {
+		post.value = CTX_GALLERY_POST;
+		return;
+	}
+
 	post.value = null;
 	misskeyApi('gallery/posts/show', {
 		postId: props.postId,
@@ -126,6 +133,7 @@ function shareWithNote() {
 	if (!post.value) return;
 	os.post({
 		initialText: `${post.value.title} ${url}/gallery/${post.value.id}`,
+		instant: true,
 	});
 }
 

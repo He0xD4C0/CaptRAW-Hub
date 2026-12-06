@@ -80,10 +80,11 @@ describe('Webリソース', () => {
 
 	beforeAll(async () => {
 		alice = await signup({ username: 'alice' });
+		await api('i/update', { preventAiLearning: false }, alice);
 		await api('admin/update-meta', { federation: 'all' }, alice as misskey.entities.SignupResponse);
 		aliceUploadedFile = (await uploadFile(alice)).body;
 		alicesPost = await post(alice, {
-			text: 'test',
+			text: 'This is a public test note with enough indexable text.',
 		});
 		alicePage = await page(alice, {});
 		alicePlay = await play(alice, {});

@@ -9,7 +9,9 @@ const providedContextEl = window.document.getElementById('misskey_clientCtx');
 
 export type ServerContext = {
 	clip?: Misskey.entities.Clip;
+	galleryPost?: Misskey.entities.GalleryPost;
 	note?: Misskey.entities.Note;
+	page?: Misskey.entities.Page;
 	user?: Misskey.entities.UserDetailed;
 } | null;
 

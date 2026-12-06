@@ -1,5 +1,7 @@
 # Misskey — CaptRAW Community Edition
 
+Deployment now uses isolated Docker Compose stacks. Follow the [container operations guide](deployment/README.md); legacy host launch and port cleanup scripts have been removed.
+
 This is a customized distribution of [Misskey](https://github.com/misskey-dev/misskey), tailored for the CaptRAW community.
 
 *Read this in [Japanese](README_JP.md) | [简体中文](README_ZH-CN.md)*
@@ -57,7 +59,7 @@ brew services start redis
 createdb misskey-dev
 
 # Configure
-cp .config/example.yml .config/default.yml
+cp .config/example.yml .config/prod.yml
 
 # Build and migrate
 pnpm build
@@ -67,7 +69,7 @@ pnpm --filter backend migrate
 pnpm dev
 ```
 
-Visit `http://localhost:3000` and create an admin account using the setup password from `default.yml`.
+Visit `http://localhost:3000` and create an admin account using the setup password from `prod.yml`.
 
 ## Production Deployment
 

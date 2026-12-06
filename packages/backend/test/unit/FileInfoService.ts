@@ -7,14 +7,16 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { fileURLToPath } from 'node:url';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, test } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import { GlobalModule } from '@/GlobalModule.js';
 import { FileInfo, FileInfoService } from '@/core/FileInfoService.js';
 //import { DI } from '@/di-symbols.js';
-import { AiService } from '@/core/AiService.js';
+import { SensitiveMediaDetectionService } from '@/core/SensitiveMediaDetectionService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type { TestingModule } from '@nestjs/testing';
 
@@ -41,13 +43,13 @@ describe('FileInfoService', () => {
 				GlobalModule,
 			],
 			providers: [
-				AiService,
+				SensitiveMediaDetectionService,
 				LoggerService,
 				FileInfoService,
 			],
 		})
 			.useMocker((token) => {
-				//if (token === AiService) {
+				//if (token === SensitiveMediaDetectionService) {
 				//	return {  };
 				//}
 				if (typeof token === 'function') {
@@ -78,6 +80,50 @@ describe('FileInfoService', () => {
 			width: undefined,
 			height: undefined,
 			orientation: undefined,
+		});
+	});
+
+	describe('RAW content classification', () => {
+		test.skipIf(!process.env.MISSKEY_RAW_FIXTURE_DIR).each([
+			{ file: 'Sony-a7III.ARW', ext: 'arw' },
+			{ file: 'Canon-EOS-R.CR3', ext: 'cr3' },
+			{ file: 'Ricoh-GR-III.DNG', ext: 'dng' },
+			{ file: 'RAW_CANON_40D_SRAW_V103.CR2', ext: 'cr2' },
+			{ file: 'iss030e122639.NEF', ext: 'nef' },
+		])('real $ext content is recognized independently of its upload filename', async ({ file, ext }) => {
+			const info = await fileInfoService.getFileInfo(join(process.env.MISSKEY_RAW_FIXTURE_DIR!, file), {
+				fileName: 'upload.bin', skipSensitiveDetection: true,
+			});
+			assert.deepStrictEqual(info.type, { mime: 'application/x-camera-raw', ext });
+		});
+
+		test.each([
+			{ magic: [0x4D, 0x5A], mime: 'application/x-msdownload', label: 'EXE' },
+			{ magic: [0x50, 0x4B, 0x05, 0x06], mime: 'application/zip', label: 'ZIP' },
+		])('$label renamed to RAW keeps its detected content type', async ({ magic, mime }) => {
+			const directory = await mkdtemp(join(tmpdir(), 'raw-classification-'));
+			try {
+				const path = join(directory, 'upload.arw');
+				const bytes = Buffer.alloc(512);
+				bytes.set(magic);
+				await writeFile(path, bytes);
+				const info = await fileInfoService.getFileInfo(path, { fileName: 'upload.arw', skipSensitiveDetection: true });
+				assert.strictEqual(info.type.mime, mime);
+			} finally {
+				await rm(directory, { recursive: true, force: true });
+			}
+		});
+
+		test('JPEG renamed to ARW retains MIME, dimensions and image processing', async () => {
+			const info = await fileInfoService.getFileInfo(`${resources}/192.jpg`, { fileName: 'camera.arw', skipSensitiveDetection: true });
+			assert.strictEqual(info.type.mime, 'image/jpeg');
+			assert.strictEqual(info.width, 192);
+			assert.ok(info.blurhash);
+		});
+
+		test('empty or damaged file renamed to RAW is not a camera RAW', async () => {
+			const info = await fileInfoService.getFileInfo(`${resources}/emptyfile`, { fileName: 'camera.nef', skipSensitiveDetection: true });
+			assert.strictEqual(info.type.mime, 'application/octet-stream');
 		});
 	});
 

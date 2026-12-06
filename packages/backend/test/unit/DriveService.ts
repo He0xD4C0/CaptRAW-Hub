@@ -64,5 +64,43 @@ describe('DriveService', () => {
 
 			await driveService.deleteObjectStorageFile('lol no way');
 		});
+
+		test('delete a file with a retryable network error (TimeoutError name)', async () => {
+			const timeoutErr = new Error('Timeout awaiting lookup');
+			timeoutErr.name = 'TimeoutError';
+			s3Mock.on(DeleteObjectCommand).rejects(timeoutErr);
+
+			await expect(driveService.deleteObjectStorageFile('timeout')).rejects.toThrow(/retryable/);
+		});
+
+		test('delete a file with a retryable network error (ETIMEDOUT code)', async () => {
+			const netErr = Object.assign(new Error('queryA ETIMEOUT storage.example.com'), { code: 'ETIMEDOUT' });
+			s3Mock.on(DeleteObjectCommand).rejects(netErr);
+
+			await expect(driveService.deleteObjectStorageFile('dns-timeout')).rejects.toThrow(/retryable/);
+		});
+
+		test('delete a file then a permanent error includes the error name', async () => {
+			const accessDenied = new Error('Access Denied');
+			accessDenied.name = 'AccessDenied';
+			s3Mock.on(DeleteObjectCommand).rejects(accessDenied);
+
+			await expect(driveService.deleteObjectStorageFile('denied')).rejects.toThrow(/AccessDenied/);
+		});
+
+		test('delete a file that is missing (NotFound name) is skipped', async () => {
+			const notFound = new Error('Not Found');
+			notFound.name = 'NotFound';
+			s3Mock.on(DeleteObjectCommand).rejects(notFound);
+
+			await driveService.deleteObjectStorageFile('missing-by-name');
+		});
+
+		test('delete a file that is missing (404 metadata) is skipped', async () => {
+			const notFound = Object.assign(new Error('Not Found'), { $metadata: { httpStatusCode: 404 } });
+			s3Mock.on(DeleteObjectCommand).rejects(notFound);
+
+			await driveService.deleteObjectStorageFile('missing-by-404');
+		});
 	});
 });

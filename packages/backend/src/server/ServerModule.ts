@@ -36,6 +36,7 @@ import { MainChannel } from './api/stream/channels/main.js';
 import { AdminChannel } from './api/stream/channels/admin.js';
 import { AntennaChannel } from './api/stream/channels/antenna.js';
 import { ChannelChannel } from './api/stream/channels/channel.js';
+import { ClipChannel } from './api/stream/channels/clip.js';
 import { DriveChannel } from './api/stream/channels/drive.js';
 import { GlobalTimelineChannel } from './api/stream/channels/global-timeline.js';
 import { HashtagChannel } from './api/stream/channels/hashtag.js';
@@ -53,6 +54,8 @@ import { ReversiGameChannel } from './api/stream/channels/reversi-game.js';
 import { NoteStreamingHidingService } from './api/stream/NoteStreamingHidingService.js';
 import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.js';
 import { QqSigninApiService } from './api/QqSigninApiService.js';
+import { QqIdentityService } from './api/QqIdentityService.js';
+import { SignupFlowService } from './api/SignupFlowService.js';
 
 @Module({
 	imports: [
@@ -81,6 +84,8 @@ import { QqSigninApiService } from './api/QqSigninApiService.js';
 		SigninApiService,
 		SigninWithPasskeyApiService,
 		QqSigninApiService,
+		QqIdentityService,
+		SignupFlowService,
 		SigninService,
 		SignupApiService,
 		StreamingApiServerService,
@@ -88,6 +93,7 @@ import { QqSigninApiService } from './api/QqSigninApiService.js';
 		AdminChannel,
 		AntennaChannel,
 		ChannelChannel,
+		ClipChannel,
 		DriveChannel,
 		GlobalTimelineChannel,
 		HashtagChannel,

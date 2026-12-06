@@ -114,6 +114,7 @@ export const DEFAULT_POLICIES: RolePolicies = {
 	uploadableFileTypes: [
 		'text/*',
 		'application/json',
+		'application/x-camera-raw',
 		'image/*',
 		'video/*',
 		'audio/*',

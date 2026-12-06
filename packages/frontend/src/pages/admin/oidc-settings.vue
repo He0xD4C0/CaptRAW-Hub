@@ -104,14 +104,14 @@ const meta = await misskeyApi('admin/meta');
 const enableOidc = ref(meta.enableOidc);
 const jwksKeysCount = ref(0);
 
-const instanceUrl = meta.uri ?? location.origin;
+const instanceUrl = meta.uri ?? window.location.origin;
 const jwksUrl = computed(() => `${instanceUrl}/oauth/jwks`);
 const discoveryUrl = computed(() => `${instanceUrl}/.well-known/openid-configuration`);
 const oauthMetaUrl = computed(() => `${instanceUrl}/.well-known/oauth-authorization-server`);
 
 async function refreshKeys() {
 	try {
-		const res = await fetch(jwksUrl.value);
+		const res = await window.fetch(jwksUrl.value);
 		const data = await res.json();
 		jwksKeysCount.value = Array.isArray(data.keys) ? data.keys.length : 0;
 	} catch {

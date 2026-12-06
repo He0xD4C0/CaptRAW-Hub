@@ -194,7 +194,7 @@ export class QqOAuthService {
 	 * apps for the same QQ user, so it can link web and native OpenIDs.
 	 */
 	@bindThis
-	public async getOpenIdWithUnionId(accessToken: string): Promise<{ openid: string; unionid: string | null }> {
+	public async getOpenIdWithUnionId(accessToken: string, expectedAppId?: string): Promise<{ openid: string; unionid: string | null }> {
 		const url = `https://graph.qq.com/oauth2.0/me?access_token=${encodeURIComponent(accessToken)}&unionid=1&fmt=json`;
 
 		this.logger.info('Fetching QQ OpenID...');
@@ -217,6 +217,7 @@ export class QqOAuthService {
 					throw new Error(`QQ OAuth OpenID error: ${json.error} - ${json.error_description ?? 'unknown'}`);
 				}
 				if (json.openid) {
+					if (expectedAppId && String(json.client_id) !== expectedAppId) throw new Error('QQ OAuth OpenID application mismatch');
 					this.logger.info(`Successfully obtained QQ OpenID: ${json.openid}`);
 					return { openid: json.openid, unionid: json.unionid ?? null };
 				}
@@ -233,6 +234,7 @@ export class QqOAuthService {
 					throw new Error(`QQ OAuth OpenID error: ${inner.error} - ${inner.error_description ?? 'unknown'}`);
 				}
 				if (inner.openid) {
+					if (expectedAppId && String(inner.client_id) !== expectedAppId) throw new Error('QQ OAuth OpenID application mismatch');
 					this.logger.info(`Successfully obtained QQ OpenID: ${inner.openid}`);
 					return { openid: inner.openid, unionid: inner.unionid ?? null };
 				}

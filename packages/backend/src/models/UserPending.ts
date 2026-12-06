@@ -5,6 +5,7 @@
 
 import { PrimaryColumn, Entity, Index, Column } from 'typeorm';
 import { id } from './util/id.js';
+import type { QqAuthClient, VerifiedQqIdentity } from './QqAuthTicket.js';
 
 @Entity('user_pending')
 export class MiUserPending {
@@ -36,4 +37,13 @@ export class MiUserPending {
 		length: 128,
 	})
 	public password: string;
+
+	@Column('jsonb', { nullable: true })
+	public qqIdentity: VerifiedQqIdentity | null;
+
+	@Column('boolean', { default: false })
+	public qqUseProfile: boolean;
+
+	@Column('varchar', { length: 8, default: 'web' })
+	public signupClient: QqAuthClient;
 }

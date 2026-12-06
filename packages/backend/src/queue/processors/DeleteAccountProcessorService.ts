@@ -6,7 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { MoreThan } from 'typeorm';
 import { DI } from '@/di-symbols.js';
-import type { DriveFilesRepository, NotesRepository, PagesRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
+import type { DriveFilesRepository, NotesRepository, PagesRepository, UserIpsRepository, UserProfilesRepository, UsersRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { DriveService } from '@/core/DriveService.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
@@ -29,6 +29,9 @@ export class DeleteAccountProcessorService {
 
 		@Inject(DI.userProfilesRepository)
 		private userProfilesRepository: UserProfilesRepository,
+
+		@Inject(DI.userIpsRepository)
+		private userIpsRepository: UserIpsRepository,
 
 		@Inject(DI.notesRepository)
 		private notesRepository: NotesRepository,
@@ -152,6 +155,10 @@ export class DeleteAccountProcessorService {
 		if (job.data.soft) {
 		// nop
 		} else {
+			// user_ip には user への外部キーが無いため、ユーザー削除時に連動して削除されない。
+			// ログイン IP（PII）が残留しないよう、明示的に削除する。
+			await this.userIpsRepository.delete({ userId: user.id });
+
 			await this.usersRepository.delete(job.data.user.id);
 		}
 

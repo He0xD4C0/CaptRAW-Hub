@@ -13,6 +13,15 @@ export class MiAccessToken {
 	@PrimaryColumn(id())
 	public id: string;
 
+	@Column('timestamp with time zone', { nullable: true })
+	public expiresAt: Date | null;
+
+	@Column('varchar', { length: 128, nullable: true })
+	public deviceId: string | null;
+
+	@Column('varchar', { length: 32, nullable: true })
+	public tokenKind: string | null;
+
 	@Column('timestamp with time zone', {
 		nullable: true,
 	})

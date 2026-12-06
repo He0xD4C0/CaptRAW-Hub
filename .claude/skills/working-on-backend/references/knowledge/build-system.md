@@ -42,7 +42,7 @@ Exposed as `config.projectBuiltDir`. All runtime consumers (`ClientServerService
 | Resource | Production | Development |
 |----------|-----------|-------------|
 | Build output | `built/` | `built-dev/` |
-| Config YAML | `.config/default.yml` | `.config/dev.yml` |
+| Config YAML | `.config/prod.yml` | `.config/dev.yml` |
 | Compiled config | `built/.config.json` | `built-dev/.config.json` |
 | Server port | 2999 | 3000 |
 | PostgreSQL | `captraw-pg17:5433` | `captraw-postgres:5432` |

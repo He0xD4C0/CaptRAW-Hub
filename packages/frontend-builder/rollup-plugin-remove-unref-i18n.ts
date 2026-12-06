@@ -45,7 +45,10 @@ export function pluginRemoveUnrefI18n(
 				},
 			});
 
-			return magicString;
+			return meta.magicString ?? {
+				code: magicString.toString(),
+				map: magicString.generateMap({ hires: true }).toString(),
+			};
 		},
 	};
 }

@@ -67,60 +67,24 @@ Violations will cause CI failures / production incidents.
 - Migration diff check: `pnpm --filter backend check-migrations`
 - `misskey-js` regeneration (required after API changes): `pnpm build-misskey-js-with-types`
 
-**Note:** Backend tests (`test` / `test:e2e` / `test:fed`) require `.config/test.yml`. Create it with `ncp .github/misskey/test.yml .config/test.yml` (or `cp .github/misskey/test.yml .config/test.yml`) before running. Each test script internally calls `cross-env NODE_ENV=test pnpm compile-config`, so no separate compile-config step is needed once the file exists.
 
 Use the most specific command first; widen to full-build if needed.
 
-## Production Deployment Commands
+## CaptRAW Container Operations
 
-CaptRAW uses a build-once / run-production workflow. Use `pnpm prod:*` commands (not `pnpm dev`) for production management.
+The authoritative deployment guide is [deployment/README.md](deployment/README.md). The deployment root is C:\Service\CaptRAW; source, production, development, rehearsal and backup/data are colocated there.
 
-- Production build: `pnpm prod:build`
-- Start production server (detached): `pnpm prod:start`
-- Stop production server: `pnpm prod:stop`
-- Stop → Build → Start (single-command deploy): `pnpm prod:restart`
-- Deploy (alias for restart): `pnpm prod:deploy`
-- Check running status: `pnpm prod:status`
-- View last 80 lines of logs: `pnpm prod:logs`
-- Open live log viewer in a separate window: `pnpm prod:logs-window`
-- Self-daemon: `pnpm prod:supervisor` (auto-restart master on death, exponential backoff, health checks)
+Use node scripts/stack.mjs <production|development|rehearsal> <infrastructure|migrate|start|stop|status|logs|backup>. Every command fixes both the Compose project and its configuration path. stop affects only the selected environment's gateway and app. Never use global port cleanup or Docker prune for this project.
 
-**Operational workflow:** After code changes → `pnpm prod:restart` (stop · build · start). Recommended for production → `pnpm prod:supervisor`. Do not run `pnpm dev` and `pnpm prod:start` simultaneously (port conflict).
-
-## Dev Environment: Port Management & Auto-Restart
-
-Process management scripts live in `scripts/`. `pnpm dev` starts frontend (5173), frontend-embed (5174), and backend (3000).
-
-| Purpose | Command |
-| --- | --- |
-| Release Vite ports (5173, 5174) | `pnpm kill:ports` |
-| Release Vite + backend ports | `pnpm kill:ports:all` |
-| Release ports + restart dev server | `pnpm restart` |
-| Nodemon auto-restart on crash | `pnpm dev:safe` |
-| Custom port | `node scripts/kill-port.mjs 8080 9090` |
-
-`.husky/post-commit` runs `node scripts/kill-port.mjs` after every `git commit`, cleaning up residual processes on ports 5173/5174. Restart manually with `pnpm dev` or `pnpm restart` afterward.
-
-- `scripts/kill-port.mjs`: cross-platform script (Windows PowerShell + Unix lsof).
-- Husky 9.1.7 installed as a root devDependency. `core.hooksPath` is `.husky/_`.
-- `packages/frontend/vite.config.ts` has `strictPort: true` and `port: 5173`.
-
-## Production Environment: Auto-Deploy
-
-| Purpose | Command |
-| --- | --- |
-| Full deploy (pull + build + migrate + restart) | `pnpm deploy` |
-| Dry run (show steps without executing) | `pnpm deploy:dry` |
-| Skip git pull | `pnpm deploy -- --skip-pull` |
-| Skip build | `pnpm deploy -- --skip-build` |
-| Linux shell version (for cron) | `bash scripts/update-and-restart.sh` |
-
-Env vars: `MISSKEY_SERVICE_PORT` (default 3000), `MISSKEY_LOG_FILE` (default `./misskey.log`), `GIT_BRANCH` (default current branch), `SKIP_BUILD` (set `1` to skip).
+- Production ingress: EasyTier 10.126.126.168:2999, preserving the remote Nginx upstream. Development: localhost:3000; rehearsal: localhost:3001.
+- App containers run an explicitly pinned local image ID; production never mounts source. Migrations run explicitly before app startup, against the selected database only.
+- PostgreSQL17 and Redis8 data, credentials and networks are independent per environment. Database and Redis ports are not published. Development/rehearsal app networks are internal; an Nginx gateway exposes only HTTP/WebSocket ingress.
+- Configurations and secrets remain outside source and Git. The source .config directory is for isolated tests, not production. Never copy production third-party credentials into development.
+- The backup Compose service is the only scheduled backup daemon. It dumps every15 minutes to the shared backup/data folder with environment-specific names; preserve distinct backups and protected checkpoints. Do not start the legacy Windows backup task or host daemon.
+- Production rollback uses the preserved old database and files. The reconciliation migration's down deliberately keeps preexisting token columns and their data, restoring only prior comments/defaults.
+- Run resource-intensive validation serially. The frontend typecheck needs a 2560MB Node heap; do not run broad builds/tests concurrently with production without adequate isolation and resource limits.
+- Old host supervisors, deploy/reset scripts, post-commit port cleanup and duplicate Compose files were removed. Do not recreate their commands.
 
 ## Editing Hints
 
-- Backend API / migration / TypeORM changes → look at `packages/backend`.
-- Frontend Vue component and page changes → look at `packages/frontend`.
-- Relative links in `AGENTS.md` are resolved from the repository root.
-
-**Note:** `AGENTS.md` is the canonical detailed guide (read by Codex / Claude Code). This file is the primary entry point for Copilot code review. In environments where both are read, `AGENTS.md` may be used as supplementary material.
+Read AGENTS.md and the relevant backend/frontend skills before editing.

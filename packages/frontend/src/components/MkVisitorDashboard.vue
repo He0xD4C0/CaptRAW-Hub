@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<img :src="instance.iconUrl || '/favicon.ico'" alt="" :class="$style.mainIcon"/>
 		<button class="_button _acrylic" :class="$style.mainMenu" @click="showMenu"><i class="ti ti-dots"></i></button>
 		<div :class="$style.mainFg">
-			<h1 :class="$style.mainTitle">
+			<h1 :class="$style.mainTitle" data-seo-page-heading>
 				<!-- 背景色によってはロゴが見えなくなるのでとりあえず無効に -->
 				<!-- <img class="logo" v-if="instance.logoImageUrl" :src="instance.logoImageUrl"><span v-else class="text">{{ instanceName }}</span> -->
 				<MkA to="/">{{ instanceName }}</MkA>
@@ -24,12 +24,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkInfo v-else-if="instance.federation === 'none'" warn>{{ i18n.ts.federationDisabled }}</MkInfo>
 			</div>
 			<div class="_gaps_s" :class="$style.mainActions">
-				<MkButton :class="$style.mainAction" :disabled="qqLoginPending" full rounded gradate data-cy-signup style="margin-right: 12px;" @click="signup()">{{ i18n.ts.joinThisServer }}</MkButton>
-				<MkButton v-if="instance.enableQqLogin" :class="$style.mainAction" :disabled="qqLoginPending" full rounded primary data-cy-qq-login @click="qqLogin()">
+				<MkButton :class="$style.mainAction" :disabled="qqLoginPending" full rounded gradate data-testid="signup" style="margin-right: 12px;" @click="signup()">{{ i18n.ts.joinThisServer }}</MkButton>
+				<MkButton v-if="instance.enableQqLogin" :class="$style.mainAction" :disabled="qqLoginPending" full rounded primary data-testid="qq-login" @click="qqLogin()">
 					<i class="ti ti-brand-qq"></i> {{ i18n.ts.signinOrSignupWithQq }}
 				</MkButton>
 				<MkButton :class="$style.mainAction" full rounded type="a" target="_blank" rel="noopener" href="https://misskey-hub.net/servers/">{{ i18n.ts.exploreOtherServers }}</MkButton>
-				<MkButton :class="$style.mainAction" :disabled="qqLoginPending" full rounded data-cy-signin @click="signin()">{{ i18n.ts.login }}</MkButton>
+				<MkButton :class="$style.mainAction" :disabled="qqLoginPending" full rounded data-testid="signin" @click="signin()">{{ i18n.ts.login }}</MkButton>
 			</div>
 		</div>
 	</div>
@@ -56,11 +56,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { instanceName } from '@@/js/config.js';
-import XSigninDialog from '@/components/MkSigninDialog.vue';
-import XSignupDialog from '@/components/MkSignupDialog.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -71,8 +69,9 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
 import MkNumber from '@/components/MkNumber.vue';
-import XActiveUsersChart from '@/components/MkVisitorDashboard.ActiveUsersChart.vue';
 import { openInstanceMenu } from '@/ui/_common_/common.js';
+
+const XActiveUsersChart = defineAsyncComponent(() => import('@/components/MkVisitorDashboard.ActiveUsersChart.vue'));
 
 const stats = ref<Misskey.entities.StatsResponse | null>(null);
 const qqLoginPending = ref(false);
@@ -87,18 +86,18 @@ if (instance.clientOptions.showActivitiesForVisitor !== false) {
 // The callback page tries window.close() to return to the PWA; on visibility
 // restore the PWA reads the cookie and completes login.
 function consumeQqTokenCookie(): boolean {
-	const match = document.cookie.match(/(?:^|;\s*)qq_temp_token=([^;]*)/);
+	const match = window.document.cookie.match(/(?:^|;\s*)qq_temp_token=([^;]*)/);
 	if (!match) return false;
 	const token = decodeURIComponent(match[1]);
 	// Clear immediately to prevent reuse
-	document.cookie = 'qq_temp_token=; Path=/; Max-Age=0; SameSite=Lax';
-	document.cookie = 'qq_temp_id=; Path=/; Max-Age=0; SameSite=Lax';
+	window.document.cookie = 'qq_temp_token=; Path=/; Max-Age=0; SameSite=Lax';
+	window.document.cookie = 'qq_temp_id=; Path=/; Max-Age=0; SameSite=Lax';
 	login(token);
 	return true;
 }
 
 function onVisibilityChange() {
-	if (document.visibilityState === 'visible') {
+	if (window.document.visibilityState === 'visible') {
 		consumeQqTokenCookie();
 	}
 }
@@ -119,21 +118,21 @@ onMounted(() => {
 	}
 });
 
-document.addEventListener('visibilitychange', onVisibilityChange);
+window.document.addEventListener('visibilitychange', onVisibilityChange);
 onBeforeUnmount(() => {
-	document.removeEventListener('visibilitychange', onVisibilityChange);
+	window.document.removeEventListener('visibilitychange', onVisibilityChange);
 });
 
-function signin() {
-	const { dispose } = os.popup(XSigninDialog, {
+async function signin() {
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkSigninDialog.vue').then((x) => x.default), {
 		autoSet: true,
 	}, {
 		closed: () => dispose(),
 	});
 }
 
-function signup() {
-	const { dispose } = os.popup(XSignupDialog, {
+async function signup() {
+	const { dispose } = await os.popupAsyncWithDialog(import('@/components/MkSignupDialog.vue').then((x) => x.default), {
 		autoSet: true,
 	}, {
 		closed: () => dispose(),

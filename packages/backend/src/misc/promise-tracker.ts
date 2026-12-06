@@ -15,7 +15,7 @@ export function trackPromise(promise: Promise<unknown>) {
 	}
 	const ref = new WeakRef(promise);
 	promiseRefs.add(ref);
-	promise.finally(() => promiseRefs.delete(ref));
+	void promise.finally(() => promiseRefs.delete(ref)).catch(() => { /* settled by allSettled */ });
 }
 
 export async function allSettled(): Promise<void> {

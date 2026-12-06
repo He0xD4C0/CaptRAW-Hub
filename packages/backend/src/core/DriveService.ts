@@ -7,9 +7,10 @@ import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import { Inject, Injectable } from '@nestjs/common';
 import sharp from 'sharp';
+import type { Sharp } from 'sharp';
 import { sharpBmp } from '@misskey-dev/sharp-read-bmp';
 import { In, IsNull } from 'typeorm';
-import { DeleteObjectCommandInput, PutObjectCommandInput, NoSuchKey } from '@aws-sdk/client-s3';
+import { DeleteObjectCommandInput, PutObjectCommandInput } from '@aws-sdk/client-s3';
 import { DI } from '@/di-symbols.js';
 import type { DriveFilesRepository, UsersRepository, DriveFoldersRepository, UserProfilesRepository, MiMeta } from '@/models/_.js';
 import type { Config } from '@/config.js';
@@ -43,6 +44,39 @@ import { correctFilename } from '@/misc/correct-filename.js';
 import { isMimeImage } from '@/misc/is-mime-image.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { UtilityService } from '@/core/UtilityService.js';
+
+/**
+ * オブジェクトストレージの削除対象が既に存在しないことを表すエラーかどうか。
+ * 存在しないオブジェクトの削除は成功とみなしてよい（冪等）。
+ */
+function isNoSuchKeyError(err: unknown): boolean {
+	if (err == null || typeof err !== 'object') return false;
+	const e = err as { name?: unknown; $metadata?: { httpStatusCode?: unknown } };
+	return e.name === 'NoSuchKey' || e.name === 'NotFound' || e.$metadata?.httpStatusCode === 404;
+}
+
+/**
+ * 一時的なネットワーク障害（DNS タイムアウト・接続断など）で再試行可能なエラーかどうか。
+ * err.cause の連鎖も辿って判定する（AWS SDK が元の Node エラーを wrap するため）。
+ */
+function isRetryableNetworkError(err: unknown): boolean {
+	const retryableCodes = new Set([
+		'ETIMEDOUT', 'ETIMEOUT', 'ENOTFOUND', 'EAI_AGAIN', 'ECONNRESET', 'ECONNREFUSED',
+		'ECONNABORTED', 'EPIPE', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET',
+	]);
+	const retryableNames = new Set(['TimeoutError', 'RequestError', 'AbortError', 'ConnectTimeoutError']);
+
+	let current: unknown = err;
+	const seen = new Set<unknown>();
+	while (current != null && typeof current === 'object' && !seen.has(current)) {
+		seen.add(current);
+		const e = current as { name?: unknown; code?: unknown; cause?: unknown };
+		if (typeof e.name === 'string' && retryableNames.has(e.name)) return true;
+		if (typeof e.code === 'string' && retryableCodes.has(e.code)) return true;
+		current = e.cause;
+	}
+	return false;
+}
 
 type AddFileArgs = {
 	/** User who wish to add file */
@@ -300,7 +334,7 @@ export class DriveService {
 			};
 		}
 
-		let img: sharp.Sharp | null = null;
+		let img: Sharp | null = null;
 		let satisfyWebpublic: boolean;
 		let isAnimated: boolean;
 
@@ -495,6 +529,16 @@ export class DriveService {
 			ext ?? info.type.ext,
 		);
 
+		const folder = folderId
+			? await this.driveFoldersRepository.findOneBy({
+				id: folderId,
+				userId: user ? user.id : IsNull(),
+			})
+			: null;
+		if (folderId && folder == null) {
+			throw new IdentifiableError('b9adda75-abe9-4c6d-bf12-b5575833960d', 'No such folder.');
+		}
+
 		if (user && !force) {
 		// Check if there is a file with the same hash
 			const matched = await this.driveFilesRepository.findOneBy({
@@ -558,21 +602,6 @@ export class DriveService {
 		}
 		//#endregion
 
-		const fetchFolder = async () => {
-			if (!folderId) {
-				return null;
-			}
-
-			const driveFolder = await this.driveFoldersRepository.findOneBy({
-				id: folderId,
-				userId: user ? user.id : IsNull(),
-			});
-
-			if (driveFolder == null) throw new Error('folder-not-found');
-
-			return driveFolder;
-		};
-
 		const properties: {
 			width?: number;
 			height?: number;
@@ -588,8 +617,6 @@ export class DriveService {
 		}
 
 		const profile = user ? await this.userProfilesRepository.findOneBy({ userId: user.id }) : null;
-
-		const folder = await fetchFolder();
 
 		let file = new MiDriveFile();
 		file.id = this.idService.gen();
@@ -863,11 +890,19 @@ export class DriveService {
 
 			await this.s3Service.delete(this.meta, param);
 		} catch (err: any) {
-			if (err.name === 'NoSuchKey') {
+			if (isNoSuchKeyError(err)) {
 				this.deleteLogger.warn(`The object storage had no such key to delete: ${key}. Skipping this.`, err as Error);
 				return;
+			} else if (isRetryableNetworkError(err)) {
+				// 一時的なネットワーク障害はキュー側（deleteAccount 等）のリトライで回復可能
+				this.deleteLogger.warn(`Failed to delete the file from the object storage (retryable network error), key: ${key}`, err as Error);
+				throw new Error(`Failed to delete the file from the object storage with the given key (retryable): ${key} (${err?.name ?? err?.code ?? 'unknown'})`, {
+					cause: err,
+				});
 			} else {
-				throw new Error(`Failed to delete the file from the object storage with the given key: ${key}`, {
+				// 権限・バケット不存在など恒久的なエラーはリトライしても回復しない
+				this.deleteLogger.error(`Failed to delete the file from the object storage (permanent error), key: ${key}`, err as Error);
+				throw new Error(`Failed to delete the file from the object storage with the given key: ${key} (${err?.name ?? 'unknown'})`, {
 					cause: err,
 				});
 			}

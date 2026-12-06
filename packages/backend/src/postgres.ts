@@ -67,6 +67,7 @@ import { MiUserListFavorite } from '@/models/UserListFavorite.js';
 import { MiUserListMembership } from '@/models/UserListMembership.js';
 import { MiUserNotePining } from '@/models/UserNotePining.js';
 import { MiUserPending } from '@/models/UserPending.js';
+import { MiQqAuthTicket } from '@/models/QqAuthTicket.js';
 import { MiUserProfile } from '@/models/UserProfile.js';
 import { MiUserPublickey } from '@/models/UserPublickey.js';
 import { MiUserSecurityKey } from '@/models/UserSecurityKey.js';
@@ -238,6 +239,7 @@ export const entities = [
 	MiAd,
 	MiPasswordResetRequest,
 	MiUserPending,
+	MiQqAuthTicket,
 	MiWebhook,
 	MiSystemWebhook,
 	MiUserIp,
@@ -259,7 +261,17 @@ export const entities = [
 
 const log = process.env.NODE_ENV !== 'production';
 
+function isTestDatabase(config: Config): boolean {
+	// .config/test.yml のDB設定と完全一致する場合のみテストDBとみなす
+	return config.db.host === '127.0.0.1' && config.db.port === 54312 && config.db.db === 'test-misskey';
+}
+
 export function createPostgresDataSource(config: Config) {
+	// NODE_ENV=test でも dropSchema/synchronize はテストDBに対してのみ許可する。
+	// 誤ってプロダクションDB（等）を破壊しないための安全弁。
+	if (process.env.NODE_ENV === 'test' && !isTestDatabase(config)) {
+		throw new Error('Refusing to run with dropSchema/synchronize: NODE_ENV=test requires the test database (127.0.0.1:54312/test-misskey). Check .config/test.yml and the active MISSKEY_CONFIG_YML path.');
+	}
 	return new DataSource({
 		type: 'postgres',
 		host: config.db.host,
@@ -298,12 +310,8 @@ export function createPostgresDataSource(config: Config) {
 		cache: !config.db.disableCache && process.env.NODE_ENV !== 'test' ? { // dbをcloseしても何故かredisのコネクションが内部的に残り続けるようで、テストの際に支障が出るため無効にする(キャッシュも含めてテストしたいため本当は有効にしたいが...)
 			type: 'ioredis',
 			options: {
-				host: config.redis.host,
-				port: config.redis.port,
-				family: config.redis.family ?? 0,
-				password: config.redis.pass,
+				...config.redis,
 				keyPrefix: `${config.redis.prefix}:query:`,
-				db: config.redis.db ?? 0,
 			},
 		} : false,
 		logging: log,

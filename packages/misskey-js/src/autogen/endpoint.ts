@@ -35,6 +35,27 @@ import type {
 	AdminAvatarDecorationsListRequest,
 	AdminAvatarDecorationsListResponse,
 	AdminAvatarDecorationsUpdateRequest,
+	AdminBackupsCheckRequest,
+	AdminBackupsCheckResponse,
+	AdminBackupsCleanupRequest,
+	AdminBackupsCleanupResponse,
+	AdminBackupsDownloadTicketRequest,
+	AdminBackupsDownloadTicketResponse,
+	AdminBackupsExportRequest,
+	AdminBackupsExportResponse,
+	AdminBackupsHistoryResponse,
+	AdminBackupsMediaSettingsRequest,
+	AdminBackupsMediaSettingsResponse,
+	AdminBackupsRemoteSettingsRequest,
+	AdminBackupsRemoteSettingsResponse,
+	AdminBackupsRestoreRehearsalRequest,
+	AdminBackupsRestoreRehearsalResponse,
+	AdminBackupsRetentionPreviewRequest,
+	AdminBackupsRetentionPreviewResponse,
+	AdminBackupsRunResponse,
+	AdminBackupsSettingsRequest,
+	AdminBackupsSettingsResponse,
+	AdminBackupsStatusResponse,
 	AdminCaptchaCurrentResponse,
 	AdminCaptchaSaveRequest,
 	AdminDeleteAccountRequest,
@@ -139,6 +160,7 @@ import type {
 	AdminSystemWebhookTestRequest,
 	AdminSystemWebhookUpdateRequest,
 	AdminSystemWebhookUpdateResponse,
+	AdminUnsetMfaRequest,
 	AdminUnsetUserAvatarRequest,
 	AdminUnsetUserBannerRequest,
 	AdminUnsuspendUserRequest,
@@ -705,6 +727,18 @@ export type Endpoints = {
 	'admin/avatar-decorations/delete': { req: AdminAvatarDecorationsDeleteRequest; res: EmptyResponse };
 	'admin/avatar-decorations/list': { req: AdminAvatarDecorationsListRequest; res: AdminAvatarDecorationsListResponse };
 	'admin/avatar-decorations/update': { req: AdminAvatarDecorationsUpdateRequest; res: EmptyResponse };
+	'admin/backups/check': { req: AdminBackupsCheckRequest; res: AdminBackupsCheckResponse };
+	'admin/backups/cleanup': { req: AdminBackupsCleanupRequest; res: AdminBackupsCleanupResponse };
+	'admin/backups/download-ticket': { req: AdminBackupsDownloadTicketRequest; res: AdminBackupsDownloadTicketResponse };
+	'admin/backups/export': { req: AdminBackupsExportRequest; res: AdminBackupsExportResponse };
+	'admin/backups/history': { req: EmptyRequest; res: AdminBackupsHistoryResponse };
+	'admin/backups/media-settings': { req: AdminBackupsMediaSettingsRequest; res: AdminBackupsMediaSettingsResponse };
+	'admin/backups/remote-settings': { req: AdminBackupsRemoteSettingsRequest; res: AdminBackupsRemoteSettingsResponse };
+	'admin/backups/restore-rehearsal': { req: AdminBackupsRestoreRehearsalRequest; res: AdminBackupsRestoreRehearsalResponse };
+	'admin/backups/retention-preview': { req: AdminBackupsRetentionPreviewRequest; res: AdminBackupsRetentionPreviewResponse };
+	'admin/backups/run': { req: EmptyRequest; res: AdminBackupsRunResponse };
+	'admin/backups/settings': { req: AdminBackupsSettingsRequest; res: AdminBackupsSettingsResponse };
+	'admin/backups/status': { req: EmptyRequest; res: AdminBackupsStatusResponse };
 	'admin/captcha/current': { req: EmptyRequest; res: AdminCaptchaCurrentResponse };
 	'admin/captcha/save': { req: AdminCaptchaSaveRequest; res: EmptyResponse };
 	'admin/delete-account': { req: AdminDeleteAccountRequest; res: EmptyResponse };
@@ -783,6 +817,7 @@ export type Endpoints = {
 	'admin/system-webhook/show': { req: AdminSystemWebhookShowRequest; res: AdminSystemWebhookShowResponse };
 	'admin/system-webhook/test': { req: AdminSystemWebhookTestRequest; res: EmptyResponse };
 	'admin/system-webhook/update': { req: AdminSystemWebhookUpdateRequest; res: AdminSystemWebhookUpdateResponse };
+	'admin/unset-mfa': { req: AdminUnsetMfaRequest; res: EmptyResponse };
 	'admin/unset-user-avatar': { req: AdminUnsetUserAvatarRequest; res: EmptyResponse };
 	'admin/unset-user-banner': { req: AdminUnsetUserBannerRequest; res: EmptyResponse };
 	'admin/unsuspend-user': { req: AdminUnsuspendUserRequest; res: EmptyResponse };

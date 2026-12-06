@@ -31,6 +31,18 @@ export * as 'admin/avatar-decorations/create' from './endpoints/admin/avatar-dec
 export * as 'admin/avatar-decorations/delete' from './endpoints/admin/avatar-decorations/delete.js';
 export * as 'admin/avatar-decorations/list' from './endpoints/admin/avatar-decorations/list.js';
 export * as 'admin/avatar-decorations/update' from './endpoints/admin/avatar-decorations/update.js';
+export * as 'admin/backups/media-settings' from './endpoints/admin/backups/media-settings.js';
+export * as 'admin/backups/status' from './endpoints/admin/backups/status.js';
+export * as 'admin/backups/history' from './endpoints/admin/backups/history.js';
+export * as 'admin/backups/run' from './endpoints/admin/backups/run.js';
+export * as 'admin/backups/check' from './endpoints/admin/backups/check.js';
+export * as 'admin/backups/settings' from './endpoints/admin/backups/settings.js';
+export * as 'admin/backups/retention-preview' from './endpoints/admin/backups/retention-preview.js';
+export * as 'admin/backups/cleanup' from './endpoints/admin/backups/cleanup.js';
+export * as 'admin/backups/remote-settings' from './endpoints/admin/backups/remote-settings.js';
+export * as 'admin/backups/export' from './endpoints/admin/backups/export.js';
+export * as 'admin/backups/restore-rehearsal' from './endpoints/admin/backups/restore-rehearsal.js';
+export * as 'admin/backups/download-ticket' from './endpoints/admin/backups/download-ticket.js';
 export * as 'admin/captcha/current' from './endpoints/admin/captcha/current.js';
 export * as 'admin/captcha/save' from './endpoints/admin/captcha/save.js';
 export * as 'admin/delete-account' from './endpoints/admin/delete-account.js';
@@ -109,6 +121,7 @@ export * as 'admin/system-webhook/list' from './endpoints/admin/system-webhook/l
 export * as 'admin/system-webhook/show' from './endpoints/admin/system-webhook/show.js';
 export * as 'admin/system-webhook/test' from './endpoints/admin/system-webhook/test.js';
 export * as 'admin/system-webhook/update' from './endpoints/admin/system-webhook/update.js';
+export * as 'admin/unset-mfa' from './endpoints/admin/unset-mfa.js';
 export * as 'admin/unset-user-avatar' from './endpoints/admin/unset-user-avatar.js';
 export * as 'admin/unset-user-banner' from './endpoints/admin/unset-user-banner.js';
 export * as 'admin/unsuspend-user' from './endpoints/admin/unsuspend-user.js';

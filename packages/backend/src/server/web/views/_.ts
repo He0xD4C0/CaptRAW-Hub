@@ -17,7 +17,7 @@ export const comment = `<!--
 
 -->`;
 
-export const defaultDescription = '✨🌎✨ A interplanetary communication platform ✨🚀✨';
+export const defaultDescription = 'CaptRAW 写真部是面向中文摄影爱好者的原创影像社区，分享摄影作品、个人作品集与拍摄经验。';
 
 export type MinimumCommonData = {
 	version: string;

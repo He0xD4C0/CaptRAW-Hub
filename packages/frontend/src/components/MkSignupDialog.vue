@@ -21,11 +21,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:enterFromClass="$style.transition_x_enterFrom"
 			:leaveToClass="$style.transition_x_leaveTo"
 		>
-			<template v-if="!isAcceptedServerRule">
+			<template v-if="!metaReady">
+				<div class="_spacer _gaps_m"><MkLoading v-if="!metaFailed"/><template v-else><div>{{ i18n.ts.error }}</div><MkButton @click="loadMeta">{{ i18n.ts.retry }}</MkButton></template></div>
+			</template>
+			<template v-else-if="!isAcceptedServerRule">
 				<XServerRules @done="isAcceptedServerRule = true" @cancel="onClose"/>
 			</template>
 			<template v-else>
-				<XSignup :autoSet="autoSet" @signup="onSignup" @qqLogin="onQqLogin" @signupEmailPending="onSignupEmailPending"/>
+				<XSignup :autoSet="autoSet" :acceptedRules="isAcceptedServerRule" @signup="onSignup" @qqLogin="onQqLogin" @signupEmailPending="onSignupEmailPending"/>
 			</template>
 		</Transition>
 	</div>
@@ -33,11 +36,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { useTemplateRef, ref } from 'vue';
+import { useTemplateRef, ref, onMounted } from 'vue';
 import * as Misskey from 'misskey-js';
 import XSignup from '@/components/MkSignupDialog.form.vue';
 import XServerRules from '@/components/MkSignupDialog.rules.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
+import MkButton from '@/components/MkButton.vue';
+import { fetchInstance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 
 withDefaults(defineProps<{
@@ -56,6 +61,15 @@ const emit = defineEmits<{
 const dialog = useTemplateRef('dialog');
 
 const isAcceptedServerRule = ref(false);
+const metaReady = ref(false);
+const metaFailed = ref(false);
+
+async function loadMeta() {
+	metaFailed.value = false;
+	try { await fetchInstance(true); metaReady.value = true; } catch { metaFailed.value = true; }
+}
+
+onMounted(loadMeta);
 
 function onClose() {
 	emit('cancelled');
